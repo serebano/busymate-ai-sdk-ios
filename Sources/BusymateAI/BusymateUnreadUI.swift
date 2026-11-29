@@ -2,7 +2,7 @@ import Combine
 import SwiftUI
 import UIKit
 
-// Busymate AI — the built-in launcher and follow-up bubble (unread 1.0.0).
+// Busymate AI — the built-in launcher and follow-up bubble (unread 1.0.0; the opener bubbles are in BusymateOpenerUI.swift).
 //
 // SwiftUI: `BusymateLauncherButton`, `BusymateTeaserBubble`, or both stacked as `BusymateLauncher`
 // (`.busymateLauncher()` pins that to a corner of any view).
@@ -37,7 +37,7 @@ public struct BusymateLauncherButton: View {
     }
 
     public var body: some View {
-        let unread = fixed ?? busymate.currentUnread
+        let unread = fixed ?? BusymateUnread(count: busymate.badgeCount)
         let side = min(diameter, 88)
         Button {
             if let action { action() } else { busymate.openChat() }
@@ -216,6 +216,7 @@ public struct BusymateLauncher: View {
 
     public var body: some View {
         VStack(alignment: .trailing, spacing: 12) {
+            BusymateOpenerBubbles(title: title, onOpen: action)
             BusymateTeaserBubble(title: title, onOpen: action)
             BusymateLauncherButton(action: action)
         }

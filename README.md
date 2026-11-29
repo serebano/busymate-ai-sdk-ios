@@ -27,8 +27,9 @@ The [combined UIKit example](Examples/ChatViewController.swift) compiles against
 3. Follow [microphone and voice integration](docs/microphone.md).
 4. Add `NSCameraUsageDescription` for the chat's attach menu ([attachments](docs/configuration.md#attachments-the--button)).
 5. Show [unread follow-ups in your app](docs/unread.md): a badge on your launcher and a message bubble, also while the chat is closed.
-6. Load the chat through `BusymateLaunch.chatURL(_:)` so the workspace sees your SDK version and app id ([launch parameters](docs/configuration.md#launch-parameters)).
-7. Validate on physical iOS devices using the acceptance checklist; no OS prompt should occur merely on opening chat.
+6. Let the assistant speak first on a screen with [openers](docs/openers.md): bubbles, quick replies and a badge on your launcher (off until you turn it on).
+7. Load the chat through `BusymateLaunch.chatURL(_:)` so the workspace sees your SDK version and app id ([launch parameters](docs/configuration.md#launch-parameters)).
+8. Validate on physical iOS devices using the acceptance checklist; no OS prompt should occur merely on opening chat.
 
 When the user taps microphone or voice, chat asks the native adapter; iOS permission is requested then. Only an OS grant plus an allowed-origin WebKit media grant permits recording. Denial offers Retry; revoked permission is rechecked; cancelled chat cannot start capture after a late reply.
 

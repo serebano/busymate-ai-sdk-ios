@@ -44,6 +44,7 @@ struct DemoHomeView: View {
             }
         }
         .navigationTitle("Your app")
+        .onAppear { Busymate.shared.setScreen("Home") }   // openers: the screen the person is on
         .busymateLauncher(title: "Support")
     }
 }

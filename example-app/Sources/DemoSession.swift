@@ -70,8 +70,16 @@ final class DemoSession: NSObject, ObservableObject, WKUIDelegate, WKNavigationD
             }
             // Unread follow-ups: the channel is installed before the load; the launcher on Home opens this tab.
             Busymate.shared.delegate = self
-            Busymate.shared.onOpenChat = { [weak self] in self?.selectedTab = 0 }
-            Busymate.shared.configure(.init(assistant: valid.assistant, chatURL: valid.chatURL, origins: valid.origins))
+            // A tapped opener (or quick reply) asks for a seeded address: load it so the thread starts with the opener.
+            Busymate.shared.onOpenChat = { [weak self] in
+                guard let self else { return }
+                if let seeded = Busymate.shared.seededChatURL(valid.chatURL) {
+                    self.webView.load(URLRequest(url: seeded))
+                    self.log("Opener tapped: chat loads with the opener in the thread")
+                }
+                self.selectedTab = 0
+            }
+            Busymate.shared.configure(.init(assistant: valid.assistant, chatURL: valid.chatURL, origins: valid.origins, openers: true))
             Busymate.shared.attach(to: webView)
             installed = true
             status = applied.signedIn ? "Identified mode requires authenticated backend" : "Guest chat"

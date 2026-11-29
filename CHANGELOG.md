@@ -1,5 +1,17 @@
 # Changelog
 
+## 1.1.0
+
+Openers: the assistant speaks first on a screen of your app (openers 1.0.0). New `BusymateOpener.swift`, `BusymateOpenerUI.swift`; `Busymate.swift`, `BusymateUnreadUI.swift` and `BusymateLaunch.swift` (version constant) change. Built against the Openers contract; the endpoint goes live on the server side separately, until then an opted-in app gets "no opener".
+
+- **Off by default.** `Configuration(openers: true)` turns it on. While off the SDK makes no opener request, runs no timer and keeps no opener state.
+- **API.** `Busymate.shared.setScreen("Plans")`; `opener`, `openerBadge`, `badgeCount`; `openers` (`AsyncStream`), `openerPublisher` (Combine), `BusymateDelegate.busymateDidUpdateOpener(_:)`; `tapOpenerReply(_:)`, `dismissOpener()`; `chatURL(_:)` / `seededChatURL(_:)` (chat address with `opener=<id>.<render>` and `reply=<index>`).
+- **Fetch.** `GET /api/openers/v1` per screen and language with the stored visitor token (the unread feature's), answer checked (8 KB, ids, 3 messages, 4 replies), kept for the launch. `delay` triggers (0 to 60 s) are honoured; `scroll` and `exit` show at once.
+- **Caps** on the device: one per launch, three per 7 days, 7 quiet days after ✕ (`openerLimits`). A waiting follow-up wins.
+- **Events** `shown`, `tapped`, `replied`, `dismissed` with `variant_id`, once per presentation (`POST /api/openers/v1/event`).
+- **Built-in UI** (HIG): `BusymateOpenerBubbles` / `BusymateOpenerBubblesView`, also inside `BusymateLauncher`; staggered bubbles, quick-reply capsules (44 pt), ✕, badge count, Dynamic Type, Reduce Motion, VoiceOver. Visual polish still needs a design pass.
+- Example app: Home screen sets `setScreen("Home")`; a tapped opener reloads the chat with the seed. Guide: `docs/openers.md`. 21 new host-side tests (answer checks, requests, caps, seeding, events). Identity v1/v2, microphone and files check bytes unchanged. Version 1.0.6 stays immutable.
+
 ## 1.0.6
 
 Unread follow-ups in your app: a channel between the chat web view and the app, a launcher badge and a follow-up bubble (unread 1.0.0). New `Busymate.swift`, `BusymateUnread.swift`, `BusymateUnreadUI.swift`.
