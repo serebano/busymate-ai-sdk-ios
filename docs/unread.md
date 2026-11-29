@@ -2,6 +2,31 @@
 
 When the assistant follows up with a person (or answers while the chat is closed), your app can show it where the person is: a **count badge on your chat launcher** and a **small message bubble** with the first sentence. A tap opens the chat at that message. It works while the chat screen is closed and after the app was in the background.
 
+## At a glance
+
+- **You get:** a count badge on your chat button and a bubble with the message, when the mate writes while the chat is closed.
+- **You do:** paste the numbered lines below. The numbers match the picture.
+- **Taps:** the bubble opens the chat at that message; ✕ closes the bubble and keeps the badge.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="img/follow-ups-dark.svg">
+  <img src="img/follow-ups-light.svg" width="660" height="290" alt="Three steps. 1: attach(to: webView), the chat button shows a count badge from unread. 2: BusymateTeaserBubble shows the message while the chat is closed. 3: a tap calls openChat() and the chat opens at the message. The ✕ calls dismissTeaser(): the bubble closes, the badge stays.">
+</picture>
+
+```swift
+Busymate.shared.configure(.init(assistant: "acme"))                 // once, at app start
+Busymate.shared.attach(to: webView)                                 // (1) before the chat's first load
+Busymate.shared.onOpenChat = { [weak self] in self?.presentChat() } // (3) a tap shows your chat screen
+
+// SwiftUI: (1) button with badge + (2) bubble, bottom trailing
+ContentView().busymateLauncher(title: "Acme support")
+
+// UIKit: the same two parts in one view
+view.addSubview(BusymateLauncherView(title: "Acme support"))
+
+// Your own UI: Busymate.shared.unread (1), .teaser (2), openChat() (3), dismissTeaser() (✕)
+```
+
 ## How it works
 
 The chat page and your app talk over one channel, a `WKScriptMessageHandler` named `busymate`:
