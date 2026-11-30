@@ -258,9 +258,15 @@ public class BusymateHostedView: UIView {
     private var changes: AnyCancellable?
 
     init(_ content: AnyView) {
-        host = UIHostingController(rootView: content)
+        host = UIHostingController(rootView: AnyView(EmptyView()))
         super.init(frame: .zero)
         backgroundColor = .clear
+        host.rootView = AnyView(content.onPreferenceChange(BusymateOpenerHeight.self) { [weak self] _ in
+            DispatchQueue.main.async {
+                self?.invalidateIntrinsicContentSize()
+                self?.superview?.setNeedsLayout()
+            }
+        })
         host.view.backgroundColor = .clear
         host.view.translatesAutoresizingMaskIntoConstraints = false
         addSubview(host.view)

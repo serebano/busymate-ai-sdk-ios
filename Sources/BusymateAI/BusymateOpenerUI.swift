@@ -19,6 +19,7 @@ public struct BusymateOpenerBubbles: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.dynamicTypeSize) private var typeSize
     @State private var revealed = 0
+    @State private var contentHeight: CGFloat = 1
 
     private let title: String?
     private let maxWidth: CGFloat
@@ -41,12 +42,20 @@ public struct BusymateOpenerBubbles: View {
         let current = fixed ?? busymate.opener
         Group {
             if let current, !current.smallScreenBadgeOnly || UIDevice.current.userInterfaceIdiom == .pad {
-                stack(current)
+                ScrollView(.vertical) {
+                    stack(current)
+                        .padding(4)
+                        .background(GeometryReader { proxy in Color.clear.preference(key: BusymateOpenerHeight.self, value: proxy.size.height) })
+                }
+                    .id(current.id)
+                    .frame(maxWidth: maxWidth + 8)
+                    .frame(height: min(contentHeight, UIScreen.main.bounds.height * 0.65))
+                    .onPreferenceChange(BusymateOpenerHeight.self) { contentHeight = max(1, $0) }
                     .transition(reduceMotion ? .opacity : .scale(scale: 0.9, anchor: .bottomTrailing).combined(with: .opacity))
                     .onAppear { reveal(current) }
             }
         }
-        .animation(reduceMotion ? .easeInOut(duration: 0.15) : .spring(response: 0.36, dampingFraction: 0.8), value: current)
+        .animation(current == nil ? nil : (reduceMotion ? .easeInOut(duration: 0.15) : .spring(response: 0.36, dampingFraction: 0.8)), value: current)
         .onChange(of: current?.id) { _ in
             revealed = 0
             if let current { reveal(current) }
@@ -137,12 +146,13 @@ public struct BusymateOpenerBubbles: View {
                     Text(reply)
                         .font(.subheadline.weight(.medium))
                         .foregroundColor(.accentColor)
-                        .lineLimit(2)
                         .padding(.horizontal, 14)
+                        .padding(.vertical, 8)
+                        .fixedSize(horizontal: false, vertical: true)
                         .frame(minHeight: 44)
-                        .background(Capsule().fill(Color(.systemBackground)))
-                        .overlay(Capsule().strokeBorder(Color.accentColor.opacity(0.5), lineWidth: 1))
-                        .contentShape(Capsule())
+                        .background(RoundedRectangle(cornerRadius: 22, style: .continuous).fill(Color(.systemBackground)))
+                        .overlay(RoundedRectangle(cornerRadius: 22, style: .continuous).strokeBorder(Color.accentColor.opacity(0.5), lineWidth: 1))
+                        .contentShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
                 }
                 .buttonStyle(BusymatePressStyle(scale: 0.96))
                 .accessibilityHint(busymate.strings.openerReplyHint)
@@ -216,4 +226,9 @@ public final class BusymateOpenerBubblesView: BusymateHostedView {
     public init(title: String? = nil, maxWidth: CGFloat = 320, onOpen: (() -> Void)? = nil) {
         super.init(AnyView(BusymateOpenerBubbles(title: title, maxWidth: maxWidth, onOpen: onOpen)))
     }
+}
+
+struct BusymateOpenerHeight: PreferenceKey {
+    static var defaultValue: CGFloat = 1
+    static func reduce(value: inout CGFloat, nextValue: () -> CGFloat) { value = max(value, nextValue()) }
 }

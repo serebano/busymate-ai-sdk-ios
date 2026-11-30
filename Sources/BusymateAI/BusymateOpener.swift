@@ -74,7 +74,7 @@ enum BusymateOpenerEvent: String {
 enum BusymateOpenerBounds {
     static let maxMessages = 3
     static let maxReplies = 4
-    static let maxMessageLength = 280
+    static let maxMessageLength = 300
     static let maxReplyLength = 60
     static let maxScreenLength = 120
     static let maxBytes = 8192
@@ -217,7 +217,7 @@ enum BusymateOpenerRequest {
     }
 
     static func cacheable(data: Data, cacheControl: String?) -> Bool {
-        let directives = (cacheControl ?? "").lowercased().split(separator: ",").map { $0.trimmingCharacters(in: .whitespaces).split(separator: "=").first.map(String.init) ?? "" }
+        let directives = (cacheControl ?? "").lowercased().split(separator: ",").map { ($0.split(separator: "=").first.map(String.init) ?? "").trimmingCharacters(in: .whitespaces) }
         if directives.contains("private") || directives.contains("no-store") { return false }
         let body = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any]
         return body?["private"] as? Bool != true

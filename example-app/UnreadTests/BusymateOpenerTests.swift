@@ -7,6 +7,7 @@ final class BusymateOpenerTests: XCTestCase {
         XCTAssertFalse(BusymateOpenerRequest.cacheable(data: Data("{\"private\":true}".utf8), cacheControl: nil))
         XCTAssertFalse(BusymateOpenerRequest.cacheable(data: Data("{}".utf8), cacheControl: "private, max-age=300"))
         XCTAssertFalse(BusymateOpenerRequest.cacheable(data: Data("{}".utf8), cacheControl: "public, no-store"))
+        XCTAssertFalse(BusymateOpenerRequest.cacheable(data: Data("{}".utf8), cacheControl: "private = \"Set-Cookie\""))
         XCTAssertTrue(BusymateOpenerRequest.cacheable(data: Data("{}".utf8), cacheControl: "public, max-age=300"))
     }
 
@@ -47,7 +48,7 @@ final class BusymateOpenerTests: XCTestCase {
         XCTAssertEqual(opener?.quickReplies, ["a", "b", "c", "d"])
         let long = String(repeating: "x", count: 600)
         let cut = BusymateOpenerParser.parse(body(#"{"id":"a","render":"b","messages":[""# + long + #""],"replies":[""# + long + #""]}"#), screen: "S")
-        XCTAssertEqual(cut?.messages.first?.count, 280)
+        XCTAssertEqual(cut?.messages.first?.count, 300)
         XCTAssertEqual(cut?.quickReplies.first?.count, 60)
     }
     func testMalformedAnswersGiveNoOpener() {
