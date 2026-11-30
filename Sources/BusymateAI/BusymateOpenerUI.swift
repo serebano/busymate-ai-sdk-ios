@@ -40,7 +40,7 @@ public struct BusymateOpenerBubbles: View {
     public var body: some View {
         let current = fixed ?? busymate.opener
         Group {
-            if let current {
+            if let current, !current.smallScreenBadgeOnly || UIDevice.current.userInterfaceIdiom == .pad {
                 stack(current)
                     .transition(reduceMotion ? .opacity : .scale(scale: 0.9, anchor: .bottomTrailing).combined(with: .opacity))
                     .onAppear { reveal(current) }

@@ -2,6 +2,8 @@
 
 ## 1.1.0
 
+Console delivery settings are honored, including caps, follow-up priority and small-screen badge-only. Named screen keys and repeat-screen counts match the server. Quick replies preserve variant/page/test metadata and report tapped; the server alone records accepted replies. Control groups report held without showing a bubble and pass attribution to the chat. Optional testing mode previews Testing openers.
+
 Openers: the assistant speaks first on a screen of your app (openers 1.0.0). New `BusymateOpener.swift`, `BusymateOpenerUI.swift`; `Busymate.swift`, `BusymateUnreadUI.swift` and `BusymateLaunch.swift` (version constant) change. Built against the Openers contract; the endpoint goes live on the server side separately, until then an opted-in app gets "no opener".
 
 - **Off by default.** `Configuration(openers: true)` turns it on. While off the SDK makes no opener request, runs no timer and keeps no opener state.

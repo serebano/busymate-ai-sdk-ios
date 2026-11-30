@@ -14,11 +14,11 @@
     "Sources/BusymateAI/BusymateBridge.swift": "ad538ce1f0a51140a5d7a5e100c27703d3f9595cdbb6164f15f8f615dd461ba9",
     "Sources/BusymateAI/BusymateFiles.swift": "070c38efec65dc59294fab9c1519a97ef769ce24aec2cdc47458d8399f094202",
     "Sources/BusymateAI/BusymateLaunch.swift": "123d28e600532b9c762949de437d5e6a795f666c8c2fcd5fdaf1cc3c02570860",
-    "Sources/BusymateAI/Busymate.swift": "450ffa1047c0f54f6ad48088ac5eadc11d70273b147ee7818aaba2b66e7d9e2f",
+    "Sources/BusymateAI/Busymate.swift": "5b0ca669dd37bf61e7a514fcc11810d38975b7a63331fe7fa4405c4aee1b3836",
     "Sources/BusymateAI/BusymateUnread.swift": "f5de4fea7f4fc1ff0e748b3197fd708f74da0a9270c144ef160304b9d83c1d64",
     "Sources/BusymateAI/BusymateUnreadUI.swift": "fd357fe129fb065f06edb5054f66399e07ffd668693f28362853bacd4e09b397",
-    "Sources/BusymateAI/BusymateOpener.swift": "87839e7830595156cd17edb93e1c1738f7125e4a6aa77222febfd734e1544aca",
-    "Sources/BusymateAI/BusymateOpenerUI.swift": "139837d970dd8b6ccb6e0e754bd5de63bcf89329f46aad5d25d35f00b8778a71"
+    "Sources/BusymateAI/BusymateOpener.swift": "cd82bbc60700cda6f89fa6aeea4d4062fa0fac6dea9250d3cc15da5103410e16",
+    "Sources/BusymateAI/BusymateOpenerUI.swift": "59d1e3dfaba56ead647552f3ee84bdcb4decf5abfdc797cc5a44a137718aa112"
   },
   "adapterAssets": [
     "Sources/BusymateAI/BusymateMicrophone.swift",

@@ -100,3 +100,12 @@ for await opener in Busymate.shared.openers {            // AsyncStream<Busymate
 2. Open that screen: after its delay the bubbles and the badge appear on your launcher.
 3. Tap a quick reply: your chat opens with the opener in the thread and the reply as your first message.
 4. Relaunch: no second opener within the caps. Tap ✕ instead: the bubbles go, the badge stays, and seven quiet days start.
+
+## Console settings and test mode
+
+The SDK sends named screens as `screen:Plans`; a path such as `/pricing` stays a path. Use the corresponding key in Console targeting. Limits returned by the Console take precedence over SDK defaults, including the per-visit/week caps, quiet period, follow-up priority and small-screen badge-only setting.
+
+Quick replies send a `tapped` event with the reply index. The server records `replied` only after the chat accepts that reply. The selected variant, screen and test marker travel into the seeded chat, keeping Shown and Learning attached to the right opener. Test impressions do not update learning counters.
+Use `Configuration(..., openersTesting: true)` to preview a workspace in Testing mode.
+
+Screen transitions include `n`, the number of visits to that screen for this assistant. Repeating the current screen key or refreshing unread does not add a visit; call `setScreen` when navigation changes (including clearing it when leaving a screen). Web counts last for the tab session; native apps persist counts locally. This enables Console rules such as showing on the second visit.

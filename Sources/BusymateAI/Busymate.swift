@@ -1,6 +1,7 @@
 import Combine
 import OSLog
 import UIKit
+import AudioToolbox
 import WebKit
 
 // Busymate AI — unread follow-ups in YOUR app (unread 1.0.0).
@@ -82,12 +83,15 @@ public final class Busymate: NSObject, ObservableObject {
         /// Show openers (the assistant speaking first, per screen). Off by default: while it is off the SDK
         /// makes no opener request, runs no timer and keeps no opener state. Turn it on once Openers is on in your Console.
         public let openers: Bool
+        /// See Testing-mode openers; all resulting events remain test traffic.
+        public let openersTesting: Bool
         /// How often openers may show. The defaults match the Console's.
         public let openerLimits: BusymateOpenerLimits
 
         public init(assistant: String, chatURL: URL? = nil, origins: [String] = [], openers: Bool = false,
-                    openerLimits: BusymateOpenerLimits = BusymateOpenerLimits()) {
+                    openerLimits: BusymateOpenerLimits = BusymateOpenerLimits(), openersTesting: Bool = false) {
             self.openers = openers
+            self.openersTesting = openersTesting
             self.openerLimits = openerLimits
             self.assistant = assistant
             self.chatURL = chatURL ?? URL(string: "https://busymate.ai/chat/w/\(assistant)")
@@ -129,8 +133,10 @@ public final class Busymate: NSObject, ObservableObject {
     private var screen = ""
     private var heldOpener: BusymateOpener?
     private var openerCache: [String: BusymateOpener?] = [:]
+    private var openerCacheAt: [String: TimeInterval] = [:]
     private var openerTask: Task<Void, Never>?
     private var openerTimer: Task<Void, Never>?
+    private var heldControl: BusymateOpener?
     private var pendingSeed: (opener: BusymateOpener, reply: Int?)?
     private var openerContinuations: [UUID: AsyncStream<BusymateOpener?>.Continuation] = [:]
     private lazy var session: URLSession = {
@@ -310,6 +316,7 @@ public final class Busymate: NSObject, ObservableObject {
         guard next != screen else { return }
         screen = next
         guard openersOn else { return }
+        if !next.isEmpty { defaults.set(min(1000000, defaults.integer(forKey: openerVisitsKey) + 1), forKey: openerVisitsKey) }
         openerTask?.cancel()
         openerTimer?.cancel()
         heldOpener = nil
@@ -367,10 +374,22 @@ public final class Busymate: NSObject, ObservableObject {
     /// The seeded chat address when an opener (or reply) was just tapped, else nil. Use it from `onOpenChat` when your chat
     /// web view is already loaded: `if let url = Busymate.shared.seededChatURL(base) { webView.load(URLRequest(url: url)) }`.
     public func seededChatURL(_ base: URL) -> URL? {
-        guard let seed = pendingSeed else { return nil }
+        guard let seed = pendingSeed else {
+            guard let control = heldControl, let variant = control.variantId,
+                  var url = URLComponents(url: BusymateLaunch.chatURL(base), resolvingAgainstBaseURL: false) else { return nil }
+            heldControl = nil
+            var items = (url.queryItems ?? []).filter { !["opener_held", "opener_page", "opener_test"].contains($0.name) }
+            items.append(URLQueryItem(name: "opener_held", value: control.id + "." + variant))
+            items.append(URLQueryItem(name: "opener_page", value: BusymateOpenerRequest.pageKey(control.screen)))
+            if control.isTest { items.append(URLQueryItem(name: "opener_test", value: "1")) }
+            url.queryItems = items
+            return url.url
+        }
         pendingSeed = nil
         return BusymateOpenerSeed.chatURL(BusymateLaunch.chatURL(base), opener: seed.opener, reply: seed.reply)
     }
+
+    private var openerVisitsKey: String { "ai.busymate.sdk.opener.visits." + (configuration?.assistant ?? "") + ":" + BusymateOpenerRequest.pageKey(screen) }
 
     private var openerCapsKey: String { "ai.busymate.sdk.opener.caps." + (configuration?.assistant ?? "") }
 
@@ -397,7 +416,9 @@ public final class Busymate: NSObject, ObservableObject {
         openerTimer?.cancel(); openerTimer = nil
         heldOpener = nil
         openerCache = [:]
+        openerCacheAt = [:]
         pendingSeed = nil
+        heldControl = nil
         if opener != nil || openerBadge != 0 {
             opener = nil
             openerBadge = 0
@@ -408,19 +429,19 @@ public final class Busymate: NSObject, ObservableObject {
     private func loadOpener() {
         guard openersOn, !screen.isEmpty, let configuration else { return }
         let now = Date().timeIntervalSince1970
-        // Nothing to ask when the caps would not let it show anyway.
-        guard openerCaps.allows(now: now, limits: openerLimits) else { return }
         let locale = BusymateOpenerRequest.normalizedLocale(Locale.preferredLanguages.first)
-        let key = screen + "|" + locale
+        let visits = max(1, defaults.integer(forKey: openerVisitsKey))
+        let key = screen + "|" + locale + "|" + String(visits)
         let screen = self.screen
-        if let cached = openerCache[key] {
+        if let cached = openerCache[key], now - (openerCacheAt[key] ?? 0) < 300 {
             if let cached { holdOpener(cached) }
             return
         }
+        if openerCache.count >= 32 { openerCache.removeAll(); openerCacheAt.removeAll() }
         let token = store.token(for: configuration.assistant)
         guard let request = BusymateOpenerRequest.get(
             origin: apiOrigin, assistant: configuration.assistant, screen: screen, locale: locale,
-            returning: token != nil || openerCaps.hasHistory, token: token, etag: nil, sdkVersion: BusymateLaunch.sdkVersion) else { return }
+            returning: token != nil || openerCaps.hasHistory, token: token, etag: nil, sdkVersion: BusymateLaunch.sdkVersion, testing: configuration.openersTesting, visits: visits) else { return }
         let session = self.session
         let assistant = configuration.assistant
         openerTask = Task { [weak self] in
@@ -433,9 +454,15 @@ public final class Busymate: NSObject, ObservableObject {
                                                 etag: http.value(forHTTPHeaderField: "ETag"), screen: screen) {
             case .opener(let found, _):
                 self.openerCache[key] = .some(found)
+                self.openerCacheAt[key] = Date().timeIntervalSince1970
                 self.holdOpener(found)
             case .none:
+                if let control = BusymateOpenerRequest.holdout(http.value(forHTTPHeaderField: "x-opener-holdout"), screen: screen, testing: configuration.openersTesting) {
+                    self.heldControl = control
+                    self.sendOpenerEvent(.held, control)
+                }
                 self.openerCache[key] = .some(nil)
+                self.openerCacheAt[key] = Date().timeIntervalSince1970
             case .unchanged, .failed:
                 break
             }
@@ -463,13 +490,14 @@ public final class Busymate: NSObject, ObservableObject {
     private func presentOpener(_ held: BusymateOpener) {
         guard openersOn, screen == held.screen, opener == nil else { return }
         // A follow-up that waits wins: keep the opener, show it when that is read.
-        guard state.unread.count == 0 else { return }
+        guard !held.followupsWin || state.unread.count == 0 else { return }
         let now = Date().timeIntervalSince1970
-        guard openerCaps.allows(now: now, limits: openerLimits) else { heldOpener = nil; return }
+        guard openerCaps.allows(now: now, limits: held.limits ?? openerLimits) else { heldOpener = nil; return }
         openerCaps.recordShown(now: now)
         persistOpenerCaps()
         heldOpener = nil
         opener = held
+        if held.sound { AudioServicesPlaySystemSound(1104) } // system UI sound; respects the device silent/volume policy
         openerBadge = held.messages.count
         sendOpenerEvent(.shown, held)
         publishOpener()
@@ -479,7 +507,7 @@ public final class Busymate: NSObject, ObservableObject {
     private func followUpChanged() {
         guard openersOn else { return }
         if state.unread.count > 0 {
-            if opener != nil { opener = nil; openerBadge = 0; publishOpener() }
+            if opener?.followupsWin == true { opener = nil; openerBadge = 0; publishOpener() }
         } else if heldOpener != nil, opener == nil {
             scheduleOpener()
         }
@@ -487,7 +515,7 @@ public final class Busymate: NSObject, ObservableObject {
 
     /// The person tapped the bubbles or a reply: report it, remember the opener for the chat address, retire it.
     private func consumeOpener(_ current: BusymateOpener, reply: Int?, event: BusymateOpenerEvent) {
-        sendOpenerEvent(event, current)
+        sendOpenerEvent(event, current, replyIndex: reply)
         pendingSeed = (current, reply)
         heldOpener = nil
         opener = nil
@@ -500,11 +528,11 @@ public final class Busymate: NSObject, ObservableObject {
     }
 
     /// Fire and forget: no retry, no cookies, the answer is ignored.
-    private func sendOpenerEvent(_ event: BusymateOpenerEvent, _ current: BusymateOpener) {
+    private func sendOpenerEvent(_ event: BusymateOpenerEvent, _ current: BusymateOpener, replyIndex: Int? = nil) {
         guard let configuration,
               let request = BusymateOpenerRequest.event(event, opener: current, origin: apiOrigin, assistant: configuration.assistant,
                                                         token: store.token(for: configuration.assistant),
-                                                        sdkVersion: BusymateLaunch.sdkVersion) else { return }
+                                                        sdkVersion: BusymateLaunch.sdkVersion, replyIndex: replyIndex) else { return }
         let session = self.session
         Task.detached { _ = try? await session.data(for: request) }
     }

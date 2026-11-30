@@ -79,7 +79,7 @@ final class DemoSession: NSObject, ObservableObject, WKUIDelegate, WKNavigationD
                 }
                 self.selectedTab = 0
             }
-            Busymate.shared.configure(.init(assistant: valid.assistant, chatURL: valid.chatURL, origins: valid.origins, openers: true))
+            Busymate.shared.configure(.init(assistant: valid.assistant, chatURL: valid.chatURL, origins: valid.origins, openers: true, openersTesting: applied.openersTesting))
             Busymate.shared.attach(to: webView)
             installed = true
             status = applied.signedIn ? "Identified mode requires authenticated backend" : "Guest chat"

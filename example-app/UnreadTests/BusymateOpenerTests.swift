@@ -78,7 +78,7 @@ final class BusymateOpenerTests: XCTestCase {
         XCTAssertEqual(components.host, "busymate.ai")
         XCTAssertEqual(components.path, "/api/openers/v1")
         let items = Dictionary(uniqueKeysWithValues: (components.queryItems ?? []).map { ($0.name, $0.value ?? "") })
-        XCTAssertEqual(items, ["a": "acme", "p": "Plans", "l": "ro-MD", "r": "1", "s": "ios", "v": token])
+        XCTAssertEqual(items, ["a": "acme", "p": "screen:Plans", "l": "ro-MD", "r": "1", "s": "ios", "v": token, "n": "1"])
         XCTAssertEqual(request.value(forHTTPHeaderField: "X-Busymate-SDK"), "ios/1.1.0")
         XCTAssertEqual(request.value(forHTTPHeaderField: "If-None-Match"), "\"r9\"")
         XCTAssertFalse(request.httpShouldHandleCookies)
@@ -88,7 +88,7 @@ final class BusymateOpenerTests: XCTestCase {
         let request = try XCTUnwrap(BusymateOpenerRequest.get(origin: "https://busymate.ai", assistant: "acme", screen: " Shop/Cart & more ".replacingOccurrences(of: "&", with: "-"),
                                                               locale: nil, returning: false, token: nil, etag: nil, sdkVersion: "1.1.0"))
         let url = try XCTUnwrap(request.url).absoluteString
-        XCTAssertTrue(url.contains("p=Shop/Cart%20-%20more") || url.contains("p=Shop/Cart%20%2D%20more"), url)
+        XCTAssertTrue(url.contains("p=screen:Shop/Cart%20-%20more") || url.contains("p=Shop/Cart%20%2D%20more"), url)
         XCTAssertTrue(url.contains("l=en"))
         XCTAssertTrue(url.contains("r=0"))
         XCTAssertFalse(url.contains("v="))
@@ -123,8 +123,11 @@ final class BusymateOpenerTests: XCTestCase {
         XCTAssertEqual(request.httpMethod, "POST")
         XCTAssertEqual(request.url?.absoluteString, "https://busymate.ai/api/openers/v1/event")
         XCTAssertEqual(request.value(forHTTPHeaderField: "Content-Type"), "text/plain")
-        let json = try XCTUnwrap(JSONSerialization.jsonObject(with: try XCTUnwrap(request.httpBody)) as? [String: String])
-        XCTAssertEqual(json, ["a": "acme", "id": "op_1", "render": "r9", "variant_id": "v2", "v": token, "s": "ios", "p": "Plans", "e": "replied"])
+        let json = try XCTUnwrap(JSONSerialization.jsonObject(with: try XCTUnwrap(request.httpBody)) as? [String: Any])
+        XCTAssertEqual(json["e"] as? String, "tapped")
+        XCTAssertEqual(json["i"] as? Int, -1)
+        XCTAssertEqual(json["variant_id"] as? String, "v2")
+        XCTAssertEqual(json["p"] as? String, "screen:Plans")
     }
     func testEventWithoutVariantOrTokenLeavesThemOut() throws {
         let opener = BusymateOpener(id: "op_1", render: "r9", messages: ["Hi"], screen: "Home")
@@ -208,4 +211,33 @@ final class BusymateOpenerTests: XCTestCase {
         XCTAssertEqual(BusymateOpener.Trigger(kind: .delay, value: 500).value, 60)
         XCTAssertEqual(BusymateOpener.Trigger(kind: .delay, value: -5).value, 0)
     }
+    func testConsoleCapsAndTestSeedMetadata() throws {
+        let json = #"{"id":"op1","render":"r1","variant_id":"v1","messages":["Hi"],"replies":["Yes"],"trigger":{"kind":"delay","value":0},"caps":{"per_visit":4,"per_week":8,"quiet_days":2,"followups_win":false,"small_screen_badge_only":true},"test":true}"#
+        let opener = try XCTUnwrap(BusymateOpenerParser.parse(Data(json.utf8), screen: "Plans & more"))
+        XCTAssertEqual(opener.limits, BusymateOpenerLimits(perVisit: 4, perWeek: 8, quietDaysAfterDismiss: 2))
+        XCTAssertFalse(opener.followupsWin)
+        XCTAssertTrue(opener.smallScreenBadgeOnly)
+        let url = BusymateOpenerSeed.chatURL(URL(string: "https://busymate.ai/chat/w/acme?channel=ios")!, opener: opener, reply: 0)
+        let items = Dictionary(uniqueKeysWithValues: URLComponents(url: url, resolvingAgainstBaseURL: false)!.queryItems!.map { ($0.name, $0.value ?? "") })
+        XCTAssertEqual(items["opener_page"], "screen:Plans & more")
+        XCTAssertEqual(items["opener_variant"], "v1")
+        XCTAssertEqual(items["opener_test"], "1")
+        let req = try XCTUnwrap(BusymateOpenerRequest.event(.replied, opener: opener, origin: "https://busymate.ai", assistant: "acme", token: nil, sdkVersion: "1.1.0", replyIndex: 0))
+        let event = try XCTUnwrap(JSONSerialization.jsonObject(with: try XCTUnwrap(req.httpBody)) as? [String: Any])
+        XCTAssertEqual(event["e"] as? String, "tapped")
+        XCTAssertEqual(event["i"] as? Int, 0)
+        XCTAssertEqual(event["x"] as? Int, 1)
+    }
+
+    func testHoldoutIsNotVisibleAndHasNoRender() throws {
+        let key = "11111111-1111-4111-8111-111111111111.22222222-2222-4222-8222-222222222222"
+        let control = try XCTUnwrap(BusymateOpenerRequest.holdout(key, screen: "Plans", testing: true))
+        XCTAssertTrue(control.messages.isEmpty)
+        let req = try XCTUnwrap(BusymateOpenerRequest.event(.held, opener: control, origin: "https://busymate.ai", assistant: "acme", token: nil, sdkVersion: "1.1.0"))
+        let body = try XCTUnwrap(JSONSerialization.jsonObject(with: try XCTUnwrap(req.httpBody)) as? [String: Any])
+        XCTAssertEqual(body["e"] as? String, "held"); XCTAssertNil(body["render"])
+        XCTAssertEqual(body["p"] as? String, "screen:Plans")
+        XCTAssertNil(BusymateOpenerRequest.holdout("broken", screen: "Plans", testing: false))
+    }
+
 }

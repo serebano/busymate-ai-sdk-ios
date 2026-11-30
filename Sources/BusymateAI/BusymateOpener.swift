@@ -42,9 +42,15 @@ public struct BusymateOpener: Equatable, Sendable {
     public let trigger: Trigger
     /// The screen key this opener was chosen for.
     public let screen: String
+    public let limits: BusymateOpenerLimits?
+    public let followupsWin: Bool
+    public let smallScreenBadgeOnly: Bool
+    public let isTest: Bool
+    public let sound: Bool
 
     public init(id: String, render: String, variantId: String? = nil, messages: [String], quickReplies: [String] = [],
-                trigger: Trigger = Trigger(), screen: String = "") {
+                trigger: Trigger = Trigger(), screen: String = "", limits: BusymateOpenerLimits? = nil,
+                followupsWin: Bool = true, smallScreenBadgeOnly: Bool = false, isTest: Bool = false, sound: Bool = false) {
         self.id = id
         self.render = render
         self.variantId = variantId
@@ -52,12 +58,17 @@ public struct BusymateOpener: Equatable, Sendable {
         self.quickReplies = Array(quickReplies.prefix(BusymateOpenerBounds.maxReplies))
         self.trigger = trigger
         self.screen = screen
+        self.limits = limits
+        self.followupsWin = followupsWin
+        self.smallScreenBadgeOnly = smallScreenBadgeOnly
+        self.isTest = isTest
+        self.sound = sound
     }
 }
 
 /// What the person did with an opener. The raw value is the wire name.
 enum BusymateOpenerEvent: String {
-    case shown, tapped, replied, dismissed
+    case shown, tapped, replied, dismissed, held
 }
 
 enum BusymateOpenerBounds {
@@ -101,8 +112,17 @@ enum BusymateOpenerParser {
             }
             trigger = BusymateOpener.Trigger(kind: kind, value: seconds)
         }
+        let caps = object["caps"] as? [String: Any]
+        func count(_ key: String, _ fallback: Int) -> Int {
+            guard let n = caps?[key] as? NSNumber, CFGetTypeID(n) != CFBooleanGetTypeID(),
+                  n.doubleValue.isFinite, n.doubleValue >= 0 else { return fallback }
+            return Int(min(100000, n.doubleValue))
+        }
+        let limits = caps.map { _ in BusymateOpenerLimits(perVisit: count("per_visit", 1), perWeek: count("per_week", 3),
+                                                         quietDaysAfterDismiss: count("quiet_days", 7)) }
         return BusymateOpener(id: id, render: render, variantId: variant, messages: messages, quickReplies: replies,
-                              trigger: trigger, screen: screen)
+                              trigger: trigger, screen: screen, limits: limits, followupsWin: caps?["followups_win"] as? Bool ?? true,
+                              smallScreenBadgeOnly: caps?["small_screen_badge_only"] as? Bool ?? false, isTest: object["test"] as? Bool ?? false, sound: caps?["sound"] as? Bool ?? false)
     }
 
     /// Strings only, control characters gone, trimmed, empty ones dropped, long ones cut.
@@ -125,6 +145,8 @@ enum BusymateOpenerParser {
 enum BusymateOpenerRequest {
     /// A screen key as the server and Console know it: at most 120 characters of `A-Z a-z 0-9 space _ . / : -`, trimmed.
     /// Anything else gives "" (no opener).
+    static func pageKey(_ screen: String) -> String { screen.hasPrefix("/") || screen.hasPrefix("screen:") ? screen : "screen:" + screen }
+
     static func normalizedScreen(_ raw: String) -> String {
         let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty, trimmed.count <= BusymateOpenerBounds.maxScreenLength,
@@ -139,14 +161,15 @@ enum BusymateOpenerRequest {
     }
 
     static func get(origin: String, assistant: String, screen: String, locale: String?, returning: Bool, token: String?,
-                    etag: String?, sdkVersion: String) -> URLRequest? {
+                    etag: String?, sdkVersion: String, testing: Bool = false, visits: Int = 1) -> URLRequest? {
         let page = normalizedScreen(screen)
         guard !page.isEmpty, let base = BusymateOrigins.normalized(origin), BusymateChatMessage.isValidAssistant(assistant),
               var components = URLComponents(string: base + "/api/openers/v1") else { return nil }
-        var items = [URLQueryItem(name: "a", value: assistant), URLQueryItem(name: "p", value: page),
+        var items = [URLQueryItem(name: "a", value: assistant), URLQueryItem(name: "p", value: pageKey(page)),
                      URLQueryItem(name: "l", value: normalizedLocale(locale)), URLQueryItem(name: "r", value: returning ? "1" : "0"),
-                     URLQueryItem(name: "s", value: "ios")]
+                     URLQueryItem(name: "s", value: "ios"), URLQueryItem(name: "n", value: String(max(1, min(1000000, visits))))]
         if let token, BusymateChatMessage.isValidToken(token) { items.append(URLQueryItem(name: "v", value: token)) }
+        if testing { items.append(URLQueryItem(name: "x", value: "1")) }
         components.queryItems = items
         guard let url = components.url else { return nil }
         var request = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalAndRemoteCacheData, timeoutInterval: BusymateOpenerBounds.timeout)
@@ -158,11 +181,14 @@ enum BusymateOpenerRequest {
     }
 
     static func event(_ event: BusymateOpenerEvent, opener: BusymateOpener, origin: String, assistant: String, token: String?,
-                      sdkVersion: String) -> URLRequest? {
+                      sdkVersion: String, replyIndex: Int? = nil) -> URLRequest? {
         guard let base = BusymateOrigins.normalized(origin), BusymateChatMessage.isValidAssistant(assistant),
               let url = URL(string: base + "/api/openers/v1/event") else { return nil }
-        var body: [String: Any] = ["a": assistant, "id": opener.id, "render": opener.render, "s": "ios", "p": opener.screen,
-                                   "e": event.rawValue]
+        var body: [String: Any] = ["a": assistant, "id": opener.id, "render": opener.render, "s": "ios", "p": pageKey(opener.screen),
+                                   "e": event == .replied ? "tapped" : event.rawValue]
+        if event == .held { body.removeValue(forKey: "render") }
+        if event == .tapped || event == .replied { body["i"] = replyIndex ?? -1 }
+        if opener.isTest { body["x"] = 1 }
         if let variant = opener.variantId { body["variant_id"] = variant }
         if let token, BusymateChatMessage.isValidToken(token) { body["v"] = token }
         guard let data = try? JSONSerialization.data(withJSONObject: body, options: [.sortedKeys]) else { return nil }
@@ -183,6 +209,13 @@ enum BusymateOpenerRequest {
         case failed
     }
 
+    static func holdout(_ value: String?, screen: String, testing: Bool) -> BusymateOpener? {
+        guard let value else { return nil }
+        let parts = value.split(separator: ".", omittingEmptySubsequences: false)
+        guard parts.count == 2, UUID(uuidString: String(parts[0])) != nil, UUID(uuidString: String(parts[1])) != nil else { return nil }
+        return BusymateOpener(id: String(parts[0]), render: "", variantId: String(parts[1]), messages: [], quickReplies: [], trigger: .init(kind: .delay, value: 0), screen: screen, isTest: testing)
+    }
+
     static func answer(status: Int, data: Data, etag: String?, screen: String) -> Answer {
         switch status {
         case 204: return .none
@@ -200,9 +233,14 @@ enum BusymateOpenerSeed {
     /// `base` with `opener=<id>.<render>` (and `reply=<index>` for a tapped quick reply). Earlier seed items are replaced.
     static func chatURL(_ base: URL, opener: BusymateOpener, reply: Int?) -> URL {
         guard var components = URLComponents(url: base, resolvingAgainstBaseURL: false) else { return base }
-        var items = (components.percentEncodedQueryItems ?? []).filter { $0.name != "opener" && $0.name != "reply" }
+        var items = (components.percentEncodedQueryItems ?? []).filter { !["opener", "reply", "opener_variant", "opener_page", "opener_test"].contains($0.name) }
         items.append(URLQueryItem(name: "opener", value: "\(opener.id).\(opener.render)"))
         if let reply, reply >= 0, reply < opener.quickReplies.count { items.append(URLQueryItem(name: "reply", value: String(reply))) }
+        if let variant = opener.variantId { items.append(URLQueryItem(name: "opener_variant", value: variant)) }
+        // Existing values remain encoded; new screen values must be encoded before joining them.
+        var page = URLComponents(); page.queryItems = [URLQueryItem(name: "opener_page", value: BusymateOpenerRequest.pageKey(opener.screen))]
+        if !opener.screen.isEmpty { items += page.percentEncodedQueryItems ?? [] }
+        if opener.isTest { items.append(URLQueryItem(name: "opener_test", value: "1")) }
         components.percentEncodedQueryItems = items
         return components.url ?? base
     }
