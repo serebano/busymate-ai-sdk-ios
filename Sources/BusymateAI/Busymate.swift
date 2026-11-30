@@ -169,6 +169,7 @@ public final class Busymate: NSObject, ObservableObject {
             return
         }
         let changed = self.configuration?.assistant != configuration.assistant
+        let testingChanged = self.configuration?.openersTesting != configuration.openersTesting
         self.configuration = configuration
         apiOrigin = origin
         allowedOrigins = BusymateOrigins.allowed(
@@ -178,6 +179,7 @@ public final class Busymate: NSObject, ObservableObject {
             publish(force: true)
             resetOpeners()
         }
+        if !changed && testingChanged { resetOpeners() }
         configureOpeners(configuration)
         if observers.isEmpty {
             for name in [UIApplication.willEnterForegroundNotification, UIScene.willEnterForegroundNotification] {
