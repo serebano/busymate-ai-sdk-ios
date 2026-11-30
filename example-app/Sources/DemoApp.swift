@@ -44,6 +44,7 @@ struct DemoHomeView: View {
             }
         }
         .navigationTitle("Your app")
+        .onAppear { Busymate.shared.setScreen("Home") }   // openers: the screen the person is on
         .busymateLauncher(title: "Support")
     }
 }
@@ -70,6 +71,7 @@ struct DemoRootView: View {
                 Form {
                     Section("Hosted chat") {
                         input("Assistant slug", $session.configuration.assistant)
+                        Toggle("Preview Testing openers", isOn: $session.configuration.openersTesting)
                         input("Chat HTTPS URL", $session.configuration.chatURL)
                         input("Exact HTTPS origins (comma separated)", $session.configuration.origins)
                         Text("The hosted tenant controls appearance, language, voice availability and business behavior. This SDK does not expose arbitrary flags for them.").font(.caption)

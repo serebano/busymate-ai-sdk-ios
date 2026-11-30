@@ -10,6 +10,7 @@ struct DemoConfiguration {
     // Existing tenant backend session credential, memory only; never a signing/admin key.
     var backendSessionToken = ""
     var microphoneEnabled = true
+    var openersTesting = false
     var handleCloseAction = false
     var closeCallbackEnabled = true
     var authenticationOpen = false

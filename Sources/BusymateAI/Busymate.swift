@@ -1,6 +1,7 @@
 import Combine
 import OSLog
 import UIKit
+import AudioToolbox
 import WebKit
 
 // Busymate AI — unread follow-ups in YOUR app (unread 1.0.0).
@@ -32,10 +33,14 @@ public protocol BusymateDelegate: AnyObject {
     func busymateDidUpdateUnread(_ unread: BusymateUnread)
     /// The person tapped the launcher or the bubble: present your chat screen.
     func busymateDidRequestChat()
+    /// The opener to show changed (main thread): an opener appeared for the screen, or it went away (`nil`).
+    /// Only called when openers are on (`Configuration.openers`).
+    func busymateDidUpdateOpener(_ opener: BusymateOpener?)
 }
 
 public extension BusymateDelegate {
     func busymateDidRequestChat() {}
+    func busymateDidUpdateOpener(_ opener: BusymateOpener?) {}
 }
 
 /// The words the built-in launcher and bubble show and speak. Replace them with your localized ones.
@@ -52,6 +57,12 @@ public struct BusymateStrings {
     public var teaserHint = "Opens the chat"
     /// VoiceOver name of the bubble's close control.
     public var dismiss = "Dismiss"
+    /// The small heading above the opener bubbles when you pass no title.
+    public var openerTitle = "Assistant"
+    /// VoiceOver hint of an opener bubble.
+    public var openerHint = "Opens the chat"
+    /// VoiceOver hint of a quick reply.
+    public var openerReplyHint = "Sends this reply in the chat"
     public init() {}
 }
 
@@ -69,8 +80,19 @@ public final class Busymate: NSObject, ObservableObject {
         public let chatURL: URL
         /// Extra exact https origins that may talk to the app (your mapped support host). No wildcards.
         public let origins: [String]
+        /// Show openers (the assistant speaking first, per screen). Off by default: while it is off the SDK
+        /// makes no opener request, runs no timer and keeps no opener state. Turn it on once Openers is on in your Console.
+        public let openers: Bool
+        /// See Testing-mode openers; all resulting events remain test traffic.
+        public let openersTesting: Bool
+        /// How often openers may show. The defaults match the Console's.
+        public let openerLimits: BusymateOpenerLimits
 
-        public init(assistant: String, chatURL: URL? = nil, origins: [String] = []) {
+        public init(assistant: String, chatURL: URL? = nil, origins: [String] = [], openers: Bool = false,
+                    openerLimits: BusymateOpenerLimits = BusymateOpenerLimits(), openersTesting: Bool = false) {
+            self.openers = openers
+            self.openersTesting = openersTesting
+            self.openerLimits = openerLimits
             self.assistant = assistant
             self.chatURL = chatURL ?? URL(string: "https://busymate.ai/chat/w/\(assistant)")
                 ?? URL(string: "https://busymate.ai")!
@@ -82,6 +104,13 @@ public final class Busymate: NSObject, ObservableObject {
     @Published public private(set) var currentUnread = BusymateUnread.none
     /// The message the follow-up bubble shows, or nil (nothing unread, or the person dismissed it).
     @Published public private(set) var teaser: BusymateUnread?
+    /// The opener whose bubbles are showing, or nil (openers off, none for this screen, held back by the caps or a waiting follow-up).
+    @Published public private(set) var opener: BusymateOpener?
+    /// The count an opener adds to the launcher badge. It stays after the bubbles are closed, until the chat opens.
+    @Published public private(set) var openerBadge = 0
+
+    /// What the launcher badge shows: the unread count, or the opener's message count while that is higher.
+    public var badgeCount: Int { max(currentUnread.count, openerBadge) }
 
     public weak var delegate: BusymateDelegate?
     /// Called when the person taps the launcher or the bubble: present your chat screen here.
@@ -97,6 +126,19 @@ public final class Busymate: NSObject, ObservableObject {
     private var continuations: [UUID: AsyncStream<BusymateUnread>.Continuation] = [:]
     private var observers: [NSObjectProtocol] = []
     private var refreshTask: Task<Void, Never>?
+    // Openers: all of this stays empty while `Configuration.openers` is false.
+    private var openersOn = false
+    private var openerLimits = BusymateOpenerLimits()
+    private var openerCaps = BusymateOpenerCaps()
+    private var screen = ""
+    private var heldOpener: BusymateOpener?
+    private var openerCache: [String: BusymateOpener?] = [:]
+    private var openerCacheAt: [String: TimeInterval] = [:]
+    private var openerTask: Task<Void, Never>?
+    private var openerTimer: Task<Void, Never>?
+    private var heldControl: BusymateOpener?
+    private var pendingSeed: (opener: BusymateOpener, reply: Int?)?
+    private var openerContinuations: [UUID: AsyncStream<BusymateOpener?>.Continuation] = [:]
     private lazy var session: URLSession = {
         let config = URLSessionConfiguration.ephemeral
         config.httpCookieStorage = nil
@@ -127,6 +169,7 @@ public final class Busymate: NSObject, ObservableObject {
             return
         }
         let changed = self.configuration?.assistant != configuration.assistant
+        let testingChanged = self.configuration?.openersTesting != configuration.openersTesting
         self.configuration = configuration
         apiOrigin = origin
         allowedOrigins = BusymateOrigins.allowed(
@@ -134,7 +177,10 @@ public final class Busymate: NSObject, ObservableObject {
         if changed {
             state = BusymateUnreadState(dismissedKey: defaults.string(forKey: dismissedDefaultsKey))
             publish(force: true)
+            resetOpeners()
         }
+        if !changed && testingChanged { resetOpeners() }
+        configureOpeners(configuration)
         if observers.isEmpty {
             for name in [UIApplication.willEnterForegroundNotification, UIScene.willEnterForegroundNotification] {
                 observers.append(NotificationCenter.default.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in
@@ -216,6 +262,12 @@ public final class Busymate: NSObject, ObservableObject {
     /// The launcher or the bubble was tapped (call it from your own launcher UI too): asks your app to
     /// present the chat (`onOpenChat`, delegate) and tells the chat page to show the conversation.
     public func openChat() {
+        if let opener { consumeOpener(opener, reply: nil, event: .tapped) }
+        performOpen()
+    }
+
+    private func performOpen() {
+        openerBadge = 0
         if state.teaser != nil {
             // The bubble has done its job; the badge stays until the chat reports the message seen.
             state.dismissTeaser()
@@ -231,6 +283,7 @@ public final class Busymate: NSObject, ObservableObject {
     /// Tell the SDK the chat screen was closed: it asks the server again, so the badge is right.
     public func chatDidClose() {
         pendingOpen = false
+        pendingSeed = nil
         refreshUnread()
     }
 
@@ -244,10 +297,246 @@ public final class Busymate: NSObject, ObservableObject {
 
     /// Forget this person (your sign-out): deletes the visitor token and clears the badge.
     public func reset() {
-        if let configuration { store.delete(for: configuration.assistant) }
+        if let configuration {
+            store.delete(for: configuration.assistant)
+            defaults.removeObject(forKey: openerCapsKey)
+        }
+        resetOpeners()
+        openerCaps = BusymateOpenerCaps()
         refreshTask?.cancel()
         refreshTask = nil
         apply(.none)
+    }
+
+    // MARK: Openers
+
+    /// Tell the SDK which screen the person is on (`Busymate.shared.setScreen("Plans")`). With openers on it asks the
+    /// server for that screen's opener and shows it when its trigger fires. Call it from `viewDidAppear` / `onAppear`.
+    /// With openers off it does nothing. A key is at most 120 characters of letters, digits, space and `_ . / : -`.
+    public func setScreen(_ key: String) {
+        let next = BusymateOpenerRequest.normalizedScreen(key)
+        guard next != screen else { return }
+        screen = next
+        guard openersOn else { return }
+        if !next.isEmpty { defaults.set(min(1000000, defaults.integer(forKey: openerVisitsKey) + 1), forKey: openerVisitsKey) }
+        openerTask?.cancel()
+        openerTimer?.cancel()
+        heldOpener = nil
+        if opener != nil || openerBadge != 0 {
+            opener = nil
+            openerBadge = 0
+            publishOpener()
+        }
+        loadOpener()
+    }
+
+    /// `Busymate.setScreen(_:)`: the same as `Busymate.shared.setScreen(_:)`.
+    public static func setScreen(_ key: String) { shared.setScreen(key) }
+
+    /// Every opener to show, starting with the current one (nil = none): `for await opener in Busymate.shared.openers { … }`.
+    public var openers: AsyncStream<BusymateOpener?> {
+        AsyncStream(bufferingPolicy: .bufferingNewest(1)) { continuation in
+            let id = UUID()
+            openerContinuations[id] = continuation
+            continuation.yield(opener)
+            continuation.onTermination = { [weak self] _ in
+                Task { @MainActor in self?.openerContinuations[id] = nil }
+            }
+        }
+    }
+
+    /// The same values for Combine (the current one first, on the main thread).
+    public var openerPublisher: AnyPublisher<BusymateOpener?, Never> {
+        $opener.removeDuplicates().eraseToAnyPublisher()
+    }
+
+    /// A quick reply was tapped: opens the chat with the opener in the thread and this reply as the first message.
+    public func tapOpenerReply(_ index: Int) {
+        guard let opener, index >= 0, index < opener.quickReplies.count else { return openChat() }
+        consumeOpener(opener, reply: index, event: .replied)
+        performOpen()
+    }
+
+    /// The bubbles' ✕: hides them for good on this screen. The badge stays until the chat opens, and the
+    /// workspace's quiet days apply before another opener shows.
+    public func dismissOpener() {
+        guard let current = opener else { return }
+        sendOpenerEvent(.dismissed, current)
+        openerCaps.recordDismissed(now: Date().timeIntervalSince1970)
+        persistOpenerCaps()
+        heldOpener = nil
+        opener = nil
+        publishOpener()
+    }
+
+    /// The chat address to load: launch parameters, plus `opener=<id>.<render>` (and `reply=<index>`) when an opener
+    /// was just tapped, so the thread starts with it. Use it in place of `BusymateLaunch.chatURL(_:)`.
+    public func chatURL(_ base: URL) -> URL { seededChatURL(base) ?? BusymateLaunch.chatURL(base) }
+
+    /// The seeded chat address when an opener (or reply) was just tapped, else nil. Use it from `onOpenChat` when your chat
+    /// web view is already loaded: `if let url = Busymate.shared.seededChatURL(base) { webView.load(URLRequest(url: url)) }`.
+    public func seededChatURL(_ base: URL) -> URL? {
+        guard let seed = pendingSeed else {
+            guard let control = heldControl, let variant = control.variantId,
+                  var url = URLComponents(url: BusymateLaunch.chatURL(base), resolvingAgainstBaseURL: false) else { return nil }
+            heldControl = nil
+            var items = (url.queryItems ?? []).filter { !["opener_held", "opener_page", "opener_test"].contains($0.name) }
+            items.append(URLQueryItem(name: "opener_held", value: control.id + "." + variant))
+            items.append(URLQueryItem(name: "opener_page", value: BusymateOpenerRequest.pageKey(control.screen)))
+            if control.isTest { items.append(URLQueryItem(name: "opener_test", value: "1")) }
+            url.queryItems = items
+            return url.url
+        }
+        pendingSeed = nil
+        return BusymateOpenerSeed.chatURL(BusymateLaunch.chatURL(base), opener: seed.opener, reply: seed.reply)
+    }
+
+    private var openerVisitsKey: String { "ai.busymate.sdk.opener.visits." + (configuration?.assistant ?? "") + ":" + BusymateOpenerRequest.pageKey(screen) }
+
+    private var openerCapsKey: String { "ai.busymate.sdk.opener.caps." + (configuration?.assistant ?? "") }
+
+    private func persistOpenerCaps() {
+        guard configuration != nil else { return }
+        defaults.set(openerCaps.stored, forKey: openerCapsKey)
+    }
+
+    private func configureOpeners(_ configuration: Configuration) {
+        guard configuration.openers else {
+            if openersOn { resetOpeners() }
+            openersOn = false
+            return
+        }
+        openersOn = true
+        openerLimits = configuration.openerLimits
+        openerCaps = BusymateOpenerCaps(stored: defaults.object(forKey: openerCapsKey))
+        if !screen.isEmpty, opener == nil, openerTask == nil, openerTimer == nil { loadOpener() }
+    }
+
+    /// Cancel everything and forget the opener (assistant changed, openers turned off, sign-out).
+    private func resetOpeners() {
+        openerTask?.cancel(); openerTask = nil
+        openerTimer?.cancel(); openerTimer = nil
+        heldOpener = nil
+        openerCache = [:]
+        openerCacheAt = [:]
+        pendingSeed = nil
+        heldControl = nil
+        if opener != nil || openerBadge != 0 {
+            opener = nil
+            openerBadge = 0
+            publishOpener()
+        }
+    }
+
+    private func loadOpener() {
+        guard openersOn, !screen.isEmpty, let configuration else { return }
+        let now = Date().timeIntervalSince1970
+        let locale = BusymateOpenerRequest.normalizedLocale(Locale.preferredLanguages.first)
+        let visits = max(1, defaults.integer(forKey: openerVisitsKey))
+        let key = screen + "|" + locale + "|" + String(visits)
+        let screen = self.screen
+        if let cached = openerCache[key], now - (openerCacheAt[key] ?? 0) < 300 {
+            if let cached { holdOpener(cached) }
+            return
+        }
+        if openerCache.count >= 32 { openerCache.removeAll(); openerCacheAt.removeAll() }
+        let token = store.token(for: configuration.assistant)
+        guard let request = BusymateOpenerRequest.get(
+            origin: apiOrigin, assistant: configuration.assistant, screen: screen, locale: locale,
+            returning: token != nil || openerCaps.hasHistory, token: token, etag: nil, sdkVersion: BusymateLaunch.sdkVersion, testing: configuration.openersTesting, visits: visits) else { return }
+        let session = self.session
+        let assistant = configuration.assistant
+        openerTask = Task { [weak self] in
+            let result = try? await session.data(for: request)
+            guard let self, !Task.isCancelled else { return }
+            self.openerTask = nil
+            guard self.openersOn, self.screen == screen, self.configuration?.assistant == assistant,
+                  let (data, response) = result, let http = response as? HTTPURLResponse else { return }
+            switch BusymateOpenerRequest.answer(status: http.statusCode, data: data,
+                                                etag: http.value(forHTTPHeaderField: "ETag"), screen: screen) {
+            case .opener(let found, _):
+                self.openerCache[key] = .some(found)
+                self.openerCacheAt[key] = Date().timeIntervalSince1970
+                self.holdOpener(found)
+            case .none:
+                if let control = BusymateOpenerRequest.holdout(http.value(forHTTPHeaderField: "x-opener-holdout"), screen: screen, testing: configuration.openersTesting) {
+                    self.heldControl = control
+                    self.sendOpenerEvent(.held, control)
+                }
+                self.openerCache[key] = .some(nil)
+                self.openerCacheAt[key] = Date().timeIntervalSince1970
+            case .unchanged, .failed:
+                break
+            }
+        }
+    }
+
+    private func holdOpener(_ found: BusymateOpener) {
+        heldOpener = found
+        scheduleOpener()
+    }
+
+    /// Wait for the trigger, then show the held opener when the caps and a waiting follow-up allow.
+    private func scheduleOpener() {
+        guard let held = heldOpener, opener == nil else { return }
+        openerTimer?.cancel()
+        let delay = held.trigger.delaySeconds
+        openerTimer = Task { [weak self] in
+            if delay > 0 { try? await Task.sleep(nanoseconds: UInt64(delay) * 1_000_000_000) }
+            guard let self, !Task.isCancelled else { return }
+            self.openerTimer = nil
+            self.presentOpener(held)
+        }
+    }
+
+    private func presentOpener(_ held: BusymateOpener) {
+        guard openersOn, screen == held.screen, opener == nil else { return }
+        // A follow-up that waits wins: keep the opener, show it when that is read.
+        guard !held.followupsWin || state.unread.count == 0 else { return }
+        let now = Date().timeIntervalSince1970
+        guard openerCaps.allows(now: now, limits: held.limits ?? openerLimits) else { heldOpener = nil; return }
+        openerCaps.recordShown(now: now)
+        persistOpenerCaps()
+        heldOpener = nil
+        opener = held
+        if held.sound { AudioServicesPlaySystemSound(1104) } // system UI sound; respects the device silent/volume policy
+        openerBadge = held.messages.count
+        sendOpenerEvent(.shown, held)
+        publishOpener()
+    }
+
+    /// A follow-up arrived (bubbles give way) or was read (a held opener may show).
+    private func followUpChanged() {
+        guard openersOn else { return }
+        if state.unread.count > 0 {
+            if opener?.followupsWin == true { opener = nil; openerBadge = 0; publishOpener() }
+        } else if heldOpener != nil, opener == nil {
+            scheduleOpener()
+        }
+    }
+
+    /// The person tapped the bubbles or a reply: report it, remember the opener for the chat address, retire it.
+    private func consumeOpener(_ current: BusymateOpener, reply: Int?, event: BusymateOpenerEvent) {
+        sendOpenerEvent(event, current, replyIndex: reply)
+        pendingSeed = (current, reply)
+        heldOpener = nil
+        opener = nil
+        publishOpener()
+    }
+
+    private func publishOpener() {
+        delegate?.busymateDidUpdateOpener(opener)
+        for continuation in openerContinuations.values { continuation.yield(opener) }
+    }
+
+    /// Fire and forget: no retry, no cookies, the answer is ignored.
+    private func sendOpenerEvent(_ event: BusymateOpenerEvent, _ current: BusymateOpener, replyIndex: Int? = nil) {
+        guard let configuration,
+              let request = BusymateOpenerRequest.event(event, opener: current, origin: apiOrigin, assistant: configuration.assistant,
+                                                        token: store.token(for: configuration.assistant),
+                                                        sdkVersion: BusymateLaunch.sdkVersion, replyIndex: replyIndex) else { return }
+        let session = self.session
+        Task.detached { _ = try? await session.data(for: request) }
     }
 
     // MARK: The channel
@@ -288,6 +577,7 @@ public final class Busymate: NSObject, ObservableObject {
         guard state.apply(value) else { return }
         persistDismissed()
         publish(force: false)
+        followUpChanged()
     }
 
     private func publish(force: Bool) {
