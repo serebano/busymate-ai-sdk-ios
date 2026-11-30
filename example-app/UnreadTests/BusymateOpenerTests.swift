@@ -3,6 +3,14 @@ import XCTest
 
 /// Openers: the server's answer, the two requests, the caps and the seeded chat address (a mocked server: bytes in, bytes out).
 final class BusymateOpenerTests: XCTestCase {
+    func testPrivateAnswersNeverEnterReusableCache() {
+        XCTAssertFalse(BusymateOpenerRequest.cacheable(data: Data("{\"private\":true}".utf8), cacheControl: nil))
+        XCTAssertFalse(BusymateOpenerRequest.cacheable(data: Data("{}".utf8), cacheControl: "private, max-age=300"))
+        XCTAssertFalse(BusymateOpenerRequest.cacheable(data: Data("{}".utf8), cacheControl: "public, no-store"))
+        XCTAssertFalse(BusymateOpenerRequest.cacheable(data: Data("{}".utf8), cacheControl: "private = \"Set-Cookie\""))
+        XCTAssertTrue(BusymateOpenerRequest.cacheable(data: Data("{}".utf8), cacheControl: "public, max-age=300"))
+    }
+
     private let token = "v1.eyJ0IjoiYWNtZSJ9.c2lnbmF0dXJlLXNpZ25hdHVyZQ"
     private func body(_ json: String) -> Data { Data(json.utf8) }
     private let good = #"{"id":"op_1","rev":3,"render":"r9","variant_id":"v2","messages":["Hi! 👋 Picking a plan?","Home starts at €14."],"replies":["Compare plans","Talk to a person"],"trigger":{"kind":"delay","value":6}}"#
@@ -40,7 +48,7 @@ final class BusymateOpenerTests: XCTestCase {
         XCTAssertEqual(opener?.quickReplies, ["a", "b", "c", "d"])
         let long = String(repeating: "x", count: 600)
         let cut = BusymateOpenerParser.parse(body(#"{"id":"a","render":"b","messages":[""# + long + #""],"replies":[""# + long + #""]}"#), screen: "S")
-        XCTAssertEqual(cut?.messages.first?.count, 280)
+        XCTAssertEqual(cut?.messages.first?.count, 300)
         XCTAssertEqual(cut?.quickReplies.first?.count, 60)
     }
     func testMalformedAnswersGiveNoOpener() {

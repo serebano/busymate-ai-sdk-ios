@@ -29,6 +29,7 @@ targets:
     sources: [Tests]
     dependencies:
       - target: BusymateSDKExample
+      - package: BusymateAI
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: ai.busymate.sdk.example.tests

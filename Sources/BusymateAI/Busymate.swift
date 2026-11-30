@@ -157,6 +157,20 @@ public final class Busymate: NSObject, ObservableObject {
 
     private override init() { super.init() }
 
+    // Internal dependency injection keeps identity/transport race tests off real credentials.
+    init(store: BusymateTokenStoring, defaults: UserDefaults, session: URLSession) {
+        super.init()
+        self.store = store
+        self.defaults = defaults
+        self.session = session
+    }
+
+    func acceptVisitorIdentity(_ token: String) {
+        guard let configuration, BusymateChatMessage.isValidToken(token), store.token(for: configuration.assistant) != token else { return }
+        resetOpeners()
+        store.save(token, for: configuration.assistant)
+    }
+
     // MARK: Set-up
 
     /// Call once at app start (and again when the assistant changes). Restores the badge from the
@@ -169,7 +183,7 @@ public final class Busymate: NSObject, ObservableObject {
             return
         }
         let changed = self.configuration?.assistant != configuration.assistant
-        let testingChanged = self.configuration?.openersTesting != configuration.openersTesting
+        let openerSettingsChanged = self.configuration?.openersTesting != configuration.openersTesting || self.configuration?.chatURL != configuration.chatURL || self.configuration?.origins != configuration.origins || self.configuration?.openerLimits != configuration.openerLimits
         self.configuration = configuration
         apiOrigin = origin
         allowedOrigins = BusymateOrigins.allowed(
@@ -179,7 +193,7 @@ public final class Busymate: NSObject, ObservableObject {
             publish(force: true)
             resetOpeners()
         }
-        if !changed && testingChanged { resetOpeners() }
+        if !changed && openerSettingsChanged { resetOpeners() }
         configureOpeners(configuration)
         if observers.isEmpty {
             for name in [UIApplication.willEnterForegroundNotification, UIScene.willEnterForegroundNotification] {
@@ -433,14 +447,14 @@ public final class Busymate: NSObject, ObservableObject {
         let now = Date().timeIntervalSince1970
         let locale = BusymateOpenerRequest.normalizedLocale(Locale.preferredLanguages.first)
         let visits = max(1, defaults.integer(forKey: openerVisitsKey))
-        let key = screen + "|" + locale + "|" + String(visits)
+        let token = store.token(for: configuration.assistant)
+        let key = screen + "|" + locale + "|" + String(visits) + "|" + (token ?? "")
         let screen = self.screen
         if let cached = openerCache[key], now - (openerCacheAt[key] ?? 0) < 300 {
             if let cached { holdOpener(cached) }
             return
         }
         if openerCache.count >= 32 { openerCache.removeAll(); openerCacheAt.removeAll() }
-        let token = store.token(for: configuration.assistant)
         guard let request = BusymateOpenerRequest.get(
             origin: apiOrigin, assistant: configuration.assistant, screen: screen, locale: locale,
             returning: token != nil || openerCaps.hasHistory, token: token, etag: nil, sdkVersion: BusymateLaunch.sdkVersion, testing: configuration.openersTesting, visits: visits) else { return }
@@ -450,21 +464,26 @@ public final class Busymate: NSObject, ObservableObject {
             let result = try? await session.data(for: request)
             guard let self, !Task.isCancelled else { return }
             self.openerTask = nil
-            guard self.openersOn, self.screen == screen, self.configuration?.assistant == assistant,
+            guard self.openersOn, self.screen == screen, self.configuration?.assistant == assistant, self.store.token(for: assistant) == token,
                   let (data, response) = result, let http = response as? HTTPURLResponse else { return }
+            let cacheable = BusymateOpenerRequest.cacheable(data: data, cacheControl: http.value(forHTTPHeaderField: "Cache-Control"))
             switch BusymateOpenerRequest.answer(status: http.statusCode, data: data,
                                                 etag: http.value(forHTTPHeaderField: "ETag"), screen: screen) {
             case .opener(let found, _):
-                self.openerCache[key] = .some(found)
-                self.openerCacheAt[key] = Date().timeIntervalSince1970
+                if cacheable {
+                    self.openerCache[key] = .some(found)
+                    self.openerCacheAt[key] = Date().timeIntervalSince1970
+                }
                 self.holdOpener(found)
             case .none:
                 if let control = BusymateOpenerRequest.holdout(http.value(forHTTPHeaderField: "x-opener-holdout"), screen: screen, testing: configuration.openersTesting) {
                     self.heldControl = control
                     self.sendOpenerEvent(.held, control)
                 }
-                self.openerCache[key] = .some(nil)
-                self.openerCacheAt[key] = Date().timeIntervalSince1970
+                if cacheable {
+                    self.openerCache[key] = .some(nil)
+                    self.openerCacheAt[key] = Date().timeIntervalSince1970
+                }
             case .unchanged, .failed:
                 break
             }
@@ -553,7 +572,7 @@ public final class Busymate: NSObject, ObservableObject {
         }
         switch parsed {
         case .identity(let token):
-            if store.token(for: configuration.assistant) != token { store.save(token, for: configuration.assistant) }
+            acceptVisitorIdentity(token)
         case .unread(let value):
             apply(value)
         }
