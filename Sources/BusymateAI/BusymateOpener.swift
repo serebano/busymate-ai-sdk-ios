@@ -216,6 +216,13 @@ enum BusymateOpenerRequest {
         return BusymateOpener(id: String(parts[0]), render: "", variantId: String(parts[1]), messages: [], quickReplies: [], trigger: .init(kind: .delay, value: 0), screen: screen, isTest: testing)
     }
 
+    static func cacheable(data: Data, cacheControl: String?) -> Bool {
+        let directives = (cacheControl ?? "").lowercased().split(separator: ",").map { $0.trimmingCharacters(in: .whitespaces).split(separator: "=").first.map(String.init) ?? "" }
+        if directives.contains("private") || directives.contains("no-store") { return false }
+        let body = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any]
+        return body?["private"] as? Bool != true
+    }
+
     static func answer(status: Int, data: Data, etag: String?, screen: String) -> Answer {
         switch status {
         case 204: return .none

@@ -10,10 +10,12 @@
 		1CD74EB26661BE77F5350FA4 /* redirect-fixture.py in Resources */ = {isa = PBXBuildFile; fileRef = EB1CAE68FE6A21BA8E74A70A /* redirect-fixture.py */; };
 		43499BE3C96B5798189D4EC3 /* SDKRuntimeUITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = DF291774B424E4919B671B73 /* SDKRuntimeUITests.swift */; };
 		53551C5E974A27E4A39EE5D1 /* DemoConfiguration.swift in Sources */ = {isa = PBXBuildFile; fileRef = EE7317DA8133FE422428D394 /* DemoConfiguration.swift */; };
+		780F6794D11167AEFEF91E02 /* BusymateAI in Frameworks */ = {isa = PBXBuildFile; productRef = 7957F0F02EF7333A8CAB1CF2 /* BusymateAI */; };
 		9325659972E3D66626A13DE6 /* DemoApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2901B72596EC08201643C6B6 /* DemoApp.swift */; };
 		B78939FF2832392CF51AF0E6 /* DemoSession.swift in Sources */ = {isa = PBXBuildFile; fileRef = 40445EE4CF94F2536FCEFDED /* DemoSession.swift */; };
 		C5502AB4F5232B2A81464EEF /* BusymateAI in Frameworks */ = {isa = PBXBuildFile; productRef = AF2FCAF240DB0D940C745E76 /* BusymateAI */; };
 		DA18823AC672C053BC778E2D /* DemoConfigurationTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5A58C0493B48EFC9D870439C /* DemoConfigurationTests.swift */; };
+		E53DA9E1E36B5DE180C0A794 /* OpenerIdentityTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 88272B8CB42FC4BE0D8D0284 /* OpenerIdentityTests.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -36,9 +38,10 @@
 /* Begin PBXFileReference section */
 		2901B72596EC08201643C6B6 /* DemoApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DemoApp.swift; sourceTree = "<group>"; };
 		40445EE4CF94F2536FCEFDED /* DemoSession.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DemoSession.swift; sourceTree = "<group>"; };
+		D7D365FF644E6C5EF6F62BD6 /* sdk-ios-native-runtime */ = {isa = PBXFileReference; lastKnownFileType = folder; name = "sdk-ios-native-runtime"; path = ..; sourceTree = SOURCE_ROOT; };
 		581FD166DF169DD7725CAD3A /* BusymateSDKExampleTests.xctest */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.cfbundle; path = BusymateSDKExampleTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 		5A58C0493B48EFC9D870439C /* DemoConfigurationTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DemoConfigurationTests.swift; sourceTree = "<group>"; };
-		D7D365FF644E6C5EF6F62BD6 /* sdk-ios-native-runtime */ = {isa = PBXFileReference; lastKnownFileType = folder; name = "sdk-ios-native-runtime"; path = ..; sourceTree = SOURCE_ROOT; };
+		88272B8CB42FC4BE0D8D0284 /* OpenerIdentityTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OpenerIdentityTests.swift; sourceTree = "<group>"; };
 		DDB1BC0CB6017C09091645F9 /* BusymateSDKExampleUITests.xctest */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.cfbundle; path = BusymateSDKExampleUITests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 		DF291774B424E4919B671B73 /* SDKRuntimeUITests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SDKRuntimeUITests.swift; sourceTree = "<group>"; };
 		E85A86DF1EE9462BD63D7ACF /* BusymateSDKExample.app */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.application; path = BusymateSDKExample.app; sourceTree = BUILT_PRODUCTS_DIR; };
@@ -52,6 +55,14 @@
 			buildActionMask = 2147483647;
 			files = (
 				C5502AB4F5232B2A81464EEF /* BusymateAI in Frameworks */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		33D38B51F89E0C2D1F7676E4 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				780F6794D11167AEFEF91E02 /* BusymateAI in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -88,6 +99,7 @@
 			isa = PBXGroup;
 			children = (
 				5A58C0493B48EFC9D870439C /* DemoConfigurationTests.swift */,
+				88272B8CB42FC4BE0D8D0284 /* OpenerIdentityTests.swift */,
 				EB1CAE68FE6A21BA8E74A70A /* redirect-fixture.py */,
 			);
 			path = Tests;
@@ -141,6 +153,7 @@
 			buildPhases = (
 				547B4767534A870C6102D026 /* Sources */,
 				A618C340EC11050AF7BC72D6 /* Resources */,
+				33D38B51F89E0C2D1F7676E4 /* Frameworks */,
 			);
 			buildRules = (
 			);
@@ -149,6 +162,7 @@
 			);
 			name = BusymateSDKExampleTests;
 			packageProductDependencies = (
+				7957F0F02EF7333A8CAB1CF2 /* BusymateAI */,
 			);
 			productName = BusymateSDKExampleTests;
 			productReference = 581FD166DF169DD7725CAD3A /* BusymateSDKExampleTests.xctest */;
@@ -238,6 +252,7 @@
 			buildActionMask = 2147483647;
 			files = (
 				DA18823AC672C053BC778E2D /* DemoConfigurationTests.swift in Sources */,
+				E53DA9E1E36B5DE180C0A794 /* OpenerIdentityTests.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -537,6 +552,10 @@
 /* End XCLocalSwiftPackageReference section */
 
 /* Begin XCSwiftPackageProductDependency section */
+		7957F0F02EF7333A8CAB1CF2 /* BusymateAI */ = {
+			isa = XCSwiftPackageProductDependency;
+			productName = BusymateAI;
+		};
 		AF2FCAF240DB0D940C745E76 /* BusymateAI */ = {
 			isa = XCSwiftPackageProductDependency;
 			productName = BusymateAI;
