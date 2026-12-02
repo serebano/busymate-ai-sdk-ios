@@ -106,5 +106,32 @@ private final class DelayedOpenerTransport: URLProtocol {
         XCTAssertEqual(sdk.badgeCount, 0)
         sdk.reset()
     }
+
+    private func openerRequests(_ configuration: Busymate.Configuration) async throws -> Int {
+        while DelayedOpenerTransport.take() != nil {}
+        let config = URLSessionConfiguration.ephemeral
+        config.protocolClasses = [DelayedOpenerTransport.self]
+        let session = URLSession(configuration: config)
+        defer { session.invalidateAndCancel() }
+        let sdk = Busymate(store: IdentityStore(), defaults: UserDefaults(suiteName: UUID().uuidString)!, session: session)
+        sdk.configure(configuration)
+        sdk.setScreen("Plans")
+        try await Task.sleep(nanoseconds: 300_000_000)
+        var count = 0
+        while let pending = DelayedOpenerTransport.take() { count += 1; pending.respond(status: 204, body: "") }
+        sdk.reset()
+        return count
+    }
+
+    func testOpenersAreOnByDefault() async throws {
+        XCTAssertTrue(Busymate.Configuration(assistant: "acme").openers)
+        let requests = try await openerRequests(.init(assistant: "acme"))
+        XCTAssertEqual(requests, 1)
+    }
+
+    func testOpenersFalseSendsNoRequest() async throws {
+        let requests = try await openerRequests(.init(assistant: "acme", openers: false))
+        XCTAssertEqual(requests, 0)
+    }
 }
 #endif

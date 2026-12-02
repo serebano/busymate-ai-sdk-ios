@@ -80,15 +80,16 @@ public final class Busymate: NSObject, ObservableObject {
         public let chatURL: URL
         /// Extra exact https origins that may talk to the app (your mapped support host). No wildcards.
         public let origins: [String]
-        /// Show openers (the assistant speaking first, per screen). Off by default: while it is off the SDK
-        /// makes no opener request, runs no timer and keeps no opener state. Turn it on once Openers is on in your Console.
+        /// Show openers (the assistant speaking first, per screen). On by default (every workspace has openers on
+        /// in its Console; a workspace without a live opener answers 204 and nothing shows). Pass `openers: false` to opt out:
+        /// the SDK then makes no opener request, runs no timer and keeps no opener state.
         public let openers: Bool
         /// See Testing-mode openers; all resulting events remain test traffic.
         public let openersTesting: Bool
         /// How often openers may show. The defaults match the Console's.
         public let openerLimits: BusymateOpenerLimits
 
-        public init(assistant: String, chatURL: URL? = nil, origins: [String] = [], openers: Bool = false,
+        public init(assistant: String, chatURL: URL? = nil, origins: [String] = [], openers: Bool = true,
                     openerLimits: BusymateOpenerLimits = BusymateOpenerLimits(), openersTesting: Bool = false) {
             self.openers = openers
             self.openersTesting = openersTesting
@@ -126,7 +127,7 @@ public final class Busymate: NSObject, ObservableObject {
     private var continuations: [UUID: AsyncStream<BusymateUnread>.Continuation] = [:]
     private var observers: [NSObjectProtocol] = []
     private var refreshTask: Task<Void, Never>?
-    // Openers: all of this stays empty while `Configuration.openers` is false.
+    // Openers: all of this stays empty when `Configuration.openers` is false (opt-out).
     private var openersOn = false
     private var openerLimits = BusymateOpenerLimits()
     private var openerCaps = BusymateOpenerCaps()

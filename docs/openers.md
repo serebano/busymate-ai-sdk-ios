@@ -5,11 +5,11 @@ When a person lands on a screen of your app, the assistant can already have said
 ## At a glance
 
 - **You get:** bubbles, quick replies and a badge on your chat button, for the screen the person is on.
-- **You do:** turn openers on in `configure`, call `setScreen` when a screen appears, and load the chat through `Busymate.shared.chatURL(_:)`.
-- **Zero cost when off:** with `openers` left at `false` the SDK makes no opener request, runs no timer and keeps no opener state.
+- **You do:** openers are on by default; call `setScreen` when a screen appears, and load the chat through `Busymate.shared.chatURL(_:)`.
+- **On by default, zero cost when off:** every workspace has openers on in its Console; a workspace with no live opener answers 204 (one small request per screen at most, kept for the launch). With `openers: false` the SDK makes no opener request, runs no timer and keeps no opener state.
 
 ```swift
-Busymate.shared.configure(.init(assistant: "acme", openers: true))   // once, at app start (openers are off by default)
+Busymate.shared.configure(.init(assistant: "acme"))   // once, at app start (openers are on by default; `openers: false` opts out)
 Busymate.shared.setScreen("Plans")                                    // when a screen appears (onAppear / viewDidAppear)
 
 // SwiftUI: button + badge + follow-up bubble + opener bubbles, bottom trailing
@@ -78,7 +78,7 @@ for await opener in Busymate.shared.openers {            // AsyncStream<Busymate
 
 | API | What it does |
 |---|---|
-| `Configuration(openers:openerLimits:)` | Turns openers on (default off) and sets the caps. |
+| `Configuration(openers:openerLimits:)` | Openers are on by default; `openers: false` opts out. Sets the caps. |
 | `Busymate.shared.setScreen(_:)` | The screen the person is on; fetches and schedules its opener. |
 | `Busymate.shared.opener`, `.openerBadge`, `.badgeCount` | The opener showing; what it adds to the badge; the badge number. |
 | `Busymate.shared.openers`, `.openerPublisher`, `delegate.busymateDidUpdateOpener(_:)` | The same as a stream, a publisher and a delegate call. |
