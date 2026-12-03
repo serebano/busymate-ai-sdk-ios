@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.1.1
+
+- **Bubbles read on any screen background** (serebano/busymate-ai-src#7676). The follow-up bubble, the opener bubbles and the quick replies wear one elevation: a hairline edge, a tight contact shadow and a soft ambient one (the website widget's values: 1 pt edge, `0 1 2` and `0 6 20` at 13% black). The quick replies had no shadow, and the opener's scroll view cut the bubbles' shadow 4 pt from their edge (iOS 17+: `scrollClipDisabled`). In dark mode the edge turns light and the shadows deepen. `BusymateOpenerUI.swift` and `BusymateUnreadUI.swift` only; no layout change, no asset, no request, no API or wire change.
+
 ## 1.1.0
 
 - Private opener responses bypass reusable caches; account changes cancel pending personal text and clear opener state before another visitor can see it.
