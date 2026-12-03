@@ -11,6 +11,38 @@ import UIKit
 // They follow the system: your tint colour, light and dark, Dynamic Type, Reduce Motion, VoiceOver.
 // Prefer your own UI? Draw it from `Busymate.shared.unread` and call `Busymate.shared.openChat()`.
 
+// MARK: - Elevation
+
+/// The one elevation of everything that floats over your app above the launcher (the follow-up bubble, the opener
+/// bubbles, the quick replies): a hairline edge, a tight contact shadow and a soft ambient one, so a bubble reads on a
+/// white, grey, photo or dark screen. The values of the website widget (`0 0 0 1px, 0 1px 2px, 0 6px 20px` at 13%
+/// black; a SwiftUI radius is half a CSS blur). In dark mode the edge turns light and the shadows deepen, because a
+/// 13% shadow does not show on a dark screen.
+@available(iOS 15.0, *)
+struct BusymateBubbleElevation<S: InsettableShape>: ViewModifier {
+    let shape: S
+    /// false for a part that already draws its own edge (the quick replies' tint outline).
+    var ring = true
+    @Environment(\.colorScheme) private var scheme
+
+    func body(content: Content) -> some View {
+        let dark = scheme == .dark
+        let shade = Color.black.opacity(dark ? 0.45 : 0.13)
+        content
+            .overlay(shape.strokeBorder(Color.primary.opacity(ring ? (dark ? 0.2 : 0.13) : 0), lineWidth: 1))
+            .shadow(color: shade, radius: 1, x: 0, y: 1)
+            .shadow(color: shade, radius: 10, x: 0, y: 6)
+    }
+}
+
+/// A scroll view cuts what its content draws outside it, shadows included: let them through where the system can.
+@available(iOS 15.0, *)
+struct BusymateUnclippedScroll: ViewModifier {
+    func body(content: Content) -> some View {
+        if #available(iOS 17.0, *) { content.scrollClipDisabled() } else { content }
+    }
+}
+
 // MARK: - Launcher button
 
 /// A round chat button with the unread count as a badge. A tap calls `Busymate.shared.openChat()`.
@@ -170,7 +202,6 @@ public struct BusymateTeaserBubble: View {
                 .padding(.trailing, 44)
                 .frame(maxWidth: maxWidth, alignment: .leading)
                 .background(shape.fill(.regularMaterial))
-                .overlay(shape.strokeBorder(Color.primary.opacity(0.08), lineWidth: 0.5))
                 .contentShape(shape)
             }
             .buttonStyle(BusymatePressStyle(scale: 0.98))
@@ -193,7 +224,7 @@ public struct BusymateTeaserBubble: View {
             .accessibilityLabel(strings.dismiss)
         }
         .frame(maxWidth: maxWidth)
-        .shadow(color: .black.opacity(0.14), radius: 16, x: 0, y: 6)
+        .modifier(BusymateBubbleElevation(shape: shape))
         .hoverEffect(.highlight)
     }
 }
