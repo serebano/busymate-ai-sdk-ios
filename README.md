@@ -27,7 +27,7 @@ The [combined UIKit example](Examples/ChatViewController.swift) compiles against
 3. Follow [microphone and voice integration](docs/microphone.md).
 4. Add `NSCameraUsageDescription` for the chat's attach menu ([attachments](docs/configuration.md#attachments-the--button)).
 5. Show [unread follow-ups in your app](docs/unread.md): a badge on your launcher and a message bubble, also while the chat is closed.
-6. Let the assistant speak first on a screen with [openers](docs/openers.md): bubbles, quick replies and a badge on your launcher (off until you turn it on).
+6. Let the assistant speak first on a screen with [openers](docs/openers.md): bubbles, quick replies and a badge on your launcher (on by default; `openers: false` opts out).
 7. Load the chat through `BusymateLaunch.chatURL(_:)` so the workspace sees your SDK version and app id ([launch parameters](docs/configuration.md#launch-parameters)).
 8. Validate on physical iOS devices using the acceptance checklist; no OS prompt should occur merely on opening chat.
 
