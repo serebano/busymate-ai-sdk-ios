@@ -51,8 +51,10 @@ jobs:
           shim="$RUNNER_TEMP/spm-shims"; mkdir -p "$shim"
           swift_bin=$(command -v swift); xcb_bin=$(command -v xcodebuild)
           printf '#!/bin/bash\ncase "$1" in build|test|run|resolve|package) sub=$1; shift; exec "%s" "$sub" --disable-sandbox "$@";; esac\nexec "%s" "$@"\n' "$swift_bin" "$swift_bin" > "$shim/swift"
-          printf '#!/bin/bash\nexec "%s" -IDEPackageSupportDisableManifestSandbox=YES -IDEPackageSupportDisablePluginExecutionSandbox=YES -packageCachePath \"$RUNNER_TEMP/spm-cache\" "$@"\n' "$xcb_bin" > "$shim/xcodebuild"
+          printf '#!/bin/bash\nexec "%s" -IDEPackageSupportDisableManifestSandbox=YES -IDEPackageSupportDisablePluginExecutionSandbox=YES -packageCachePath \"$RUNNER_TEMP/spm-cache\" "$@" \"OTHER_SWIFT_FLAGS=\\$(inherited) -Xfrontend -disable-sandbox\"\n' "$xcb_bin" > "$shim/xcodebuild"
           chmod +x "$shim/swift" "$shim/xcodebuild"
+          # Xcode 27.1: SwiftUI macros (@State) run in swift-plugin-server, which wraps itself in sandbox-exec; a nested
+          # sandbox is refused inside the runner profile, so the frontend runs plugins unsandboxed (as app-ios does).
           echo "$shim" >> "$GITHUB_PATH"
           # Xcode's SwiftPM ignores $HOME: point its caches (and the manifest module cache) into this runner's dir.
           { echo "CFFIXED_USER_HOME=$HOME"; echo "SWIFTPM_MODULECACHE_OVERRIDE=$CLANG_MODULE_CACHE_PATH"; } >> "$GITHUB_ENV"
