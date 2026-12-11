@@ -147,3 +147,13 @@ Busymate.shared.delegate = home
 4. Tap the bubble: your chat opens at the message and the badge clears. Tap ✕ instead: the bubble goes, the badge stays.
 
 The example app shows all of it on its **Home** tab; **Settings → Post a sample unread event from the chat page** sends one sample event through the real channel.
+
+## Push state (push-state 1.0.0)
+
+While a hand-off waits for a teammate the chat offers to email the answer. If your app can push it instead, tell the SDK once you hold a push token for this visitor:
+
+```swift
+Busymate.shared.pushRegistered = true   // false on sign-out or when the token is removed
+```
+
+The chat asks `support.chat.v1.push_request` on every load; the SDK answers `support.chat.v1.push {v:1, granted, registered, on}` (booleans only, never the token). `granted` is the OS notification switch; reading it never prompts. The SDK re-sends on return to the foreground when the answer changed and whenever `pushRegistered` changes. With `on: true` the chat hides the email field.
