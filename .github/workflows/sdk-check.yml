@@ -29,8 +29,18 @@ jobs:
     # The job timeout includes the wait for the shared Mac's one-job lock; the simulator step has its own cap
     # so a hung UI test never holds the Mac for long.
     timeout-minutes: 150
+    # Xcode 27.1 per job via DEVELOPER_DIR (same as busymate-ai-app-ios tools/native-qualification.mjs; the bm-mac
+    # runner profile allows it, busymate-devtools#4255). The runner default Xcode 26.6 has no installed iOS
+    # simulator runtime any more (2026-12-11: "iOS 26.5 is not installed").
+    env:
+      DEVELOPER_DIR: /Applications/Xcode-27.1.app/Contents/Developer
+      SDKROOT: /Applications/Xcode-27.1.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk
     steps:
       - uses: actions/checkout@v4
+      - name: Xcode 27.1 tools first on PATH (before the SwiftPM shims resolve swift/xcodebuild)
+        run: |
+          echo "$DEVELOPER_DIR/Toolchains/XcodeDefault.xctoolchain/usr/bin" >> "$GITHUB_PATH"
+          echo "$DEVELOPER_DIR/usr/bin" >> "$GITHUB_PATH"
       - name: No GitHub-hosted runners (runs-on lint)
         run: python3 .github/runs-on-lint.py
       - name: Runner already sandboxed - turn off SwiftPM's nested manifest/plugin sandbox
