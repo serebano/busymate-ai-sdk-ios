@@ -29,18 +29,29 @@ jobs:
     # The job timeout includes the wait for the shared Mac's one-job lock; the simulator step has its own cap
     # so a hung UI test never holds the Mac for long.
     timeout-minutes: 150
-    # Xcode 27.1 per job via DEVELOPER_DIR (same as busymate-ai-app-ios tools/native-qualification.mjs; the bm-mac
-    # runner profile allows it, busymate-devtools#4255). The runner default Xcode 26.6 has no installed iOS
-    # simulator runtime any more (2026-12-11: "iOS 26.5 is not installed").
-    env:
-      DEVELOPER_DIR: /Applications/Xcode-27.1.app/Contents/Developer
-      SDKROOT: /Applications/Xcode-27.1.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk
+    # One Xcode >= 27.1 (iOS 27 SDK) per job via DEVELOPER_DIR, never the host-wide xcode-select (other repos share the
+    # Mac). Candidates in order; the bm-mac runner profile allows exec under both paths (busymate-devtools#4255).
+    # 2026-12-12: Xcode-27.1.app was removed and Xcode.app updated 26.6 -> 27.2, so a hard-coded path broke CI.
+    # An unexpected change now fails this first step with a message naming what is installed.
     steps:
       - uses: actions/checkout@v4
-      - name: Xcode 27.1 tools first on PATH (before the SwiftPM shims resolve swift/xcodebuild)
+      - name: Select Xcode >= 27.1 (Apple-signed) and put its tools first on PATH
         run: |
-          echo "$DEVELOPER_DIR/Toolchains/XcodeDefault.xctoolchain/usr/bin" >> "$GITHUB_PATH"
-          echo "$DEVELOPER_DIR/usr/bin" >> "$GITHUB_PATH"
+          for app in /Applications/Xcode.app /Applications/Xcode-27.1.app; do
+            dev="$app/Contents/Developer"
+            [ -x "$dev/usr/bin/xcodebuild" ] || { echo "$app: not installed"; continue; }
+            version=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$app/Contents/Info.plist")
+            build=$(/usr/libexec/PlistBuddy -c 'Print :ProductBuildVersion' "$app/Contents/version.plist")
+            major=${version%%.*}; rest=${version#*.}; minor=${rest%%.*}; [ "$rest" = "$version" ] && minor=0
+            if [ "$major" -lt 27 ] || { [ "$major" -eq 27 ] && [ "$minor" -lt 1 ]; }; then echo "$app: Xcode $version ($build) < 27.1"; continue; fi
+            /usr/bin/codesign --verify --strict -R='anchor apple' "$dev/usr/bin/xcodebuild" || { echo "::error::$app xcodebuild is not Apple-signed"; exit 1; }
+            echo "Using Xcode $version ($build) at $app"
+            { echo "DEVELOPER_DIR=$dev"; echo "SDKROOT=$dev/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk"; } >> "$GITHUB_ENV"
+            echo "$dev/Toolchains/XcodeDefault.xctoolchain/usr/bin" >> "$GITHUB_PATH"
+            echo "$dev/usr/bin" >> "$GITHUB_PATH"
+            exit 0
+          done
+          echo "::error::No Xcode >= 27.1 installed (see above): install one, then re-run"; exit 1
       - name: No GitHub-hosted runners (runs-on lint)
         run: python3 .github/runs-on-lint.py
       - name: Runner already sandboxed - turn off SwiftPM's nested manifest/plugin sandbox
