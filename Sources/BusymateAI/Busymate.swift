@@ -2,6 +2,7 @@ import Combine
 import OSLog
 import UIKit
 import AudioToolbox
+import UserNotifications
 import WebKit
 
 // Busymate AI — unread follow-ups in YOUR app (unread 1.0.0).
@@ -11,7 +12,9 @@ import WebKit
 //   page → app   window.webkit.messageHandlers.busymate.postMessage(obj)
 //                  support.chat.v1.unread   {n, t, at}   unread count, first sentence, time
 //                  support.chat.v1.identity {v}          opaque visitor token (kept in the Keychain)
+//   page → app                support.chat.v1.push_request  {}               "is push on?" (BusymatePush.swift)
 //   app → page   support.chat.v1.open                    "show the conversation" (launcher or bubble tapped)
+//   app → page   support.chat.v1.push    {v, granted, registered, on}   the answer; set `pushRegistered` when you hold a token
 //
 // Only frames on Busymate's chat origins for your assistant (plus the exact https origins you list)
 // are heard; every message is schema-checked and unknown types are dropped. With the token the SDK
@@ -117,6 +120,13 @@ public final class Busymate: NSObject, ObservableObject {
     /// Called when the person taps the launcher or the bubble: present your chat screen here.
     public var onOpenChat: (() -> Void)?
     public var strings = BusymateStrings()
+    /// Set `true` once your app holds a push token for THIS visitor and has given it to your backend / Busymate; `false` on
+    /// sign-out or when the token is removed. The chat then uses push instead of asking for an email while a person is
+    /// being fetched (needs notification permission too). The token itself never reaches the chat.
+    public var pushRegistered = false {
+        didSet { if pushRegistered != oldValue { sendPushState(onlyIfChanged: true) } }
+    }
+    private var lastPushSent: BusymatePushState?
 
     private var configuration: Configuration?
     private var allowedOrigins: Set<String> = []
@@ -199,7 +209,7 @@ public final class Busymate: NSObject, ObservableObject {
         if observers.isEmpty {
             for name in [UIApplication.willEnterForegroundNotification, UIScene.willEnterForegroundNotification] {
                 observers.append(NotificationCenter.default.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in
-                    Task { @MainActor in self?.refreshUnread() }
+                    Task { @MainActor in self?.refreshUnread(); self?.sendPushState(onlyIfChanged: true) }
                 })
             }
         }
@@ -216,7 +226,7 @@ public final class Busymate: NSObject, ObservableObject {
         pageIsListening = false
         loadingObservation = webView.observe(\.isLoading, options: [.new]) { [weak self] _, change in
             guard change.newValue == true else { return }
-            Task { @MainActor in self?.pageIsListening = false; self?.lastFrame = nil }
+            Task { @MainActor in self?.pageIsListening = false; self?.lastFrame = nil; self?.lastPushSent = nil }
         }
     }
 
@@ -576,6 +586,8 @@ public final class Busymate: NSObject, ObservableObject {
             acceptVisitorIdentity(token)
         case .unread(let value):
             apply(value)
+        case .pushRequest:
+            sendPushState(onlyIfChanged: false)
         }
         flushOpen()
     }
@@ -591,6 +603,23 @@ public final class Busymate: NSObject, ObservableObject {
             pendingOpen = false
             webView.evaluateJavaScript(BusymateChatMessage.openScript, in: nil, in: .page, completionHandler: nil)
         }
+    }
+
+    /// Tell the chat whether push is on. Reads the OS switch (never prompts); sends only to a chat that has spoken.
+    /// `onlyIfChanged` skips an unchanged answer (a foreground return); a chat's own question is always answered.
+    private func sendPushState(onlyIfChanged: Bool) {
+        guard pageIsListening, webView != nil else { return }
+        UNUserNotificationCenter.current().getNotificationSettings { [weak self] settings in
+            let granted = BusymatePushState.isGranted(authorizationStatusRaw: settings.authorizationStatus.rawValue)
+            Task { @MainActor in self?.deliverPush(granted: granted, onlyIfChanged: onlyIfChanged) }
+        }
+    }
+
+    private func deliverPush(granted: Bool, onlyIfChanged: Bool) {
+        let state = BusymatePushState(granted: granted, registered: pushRegistered)
+        guard let webView, pageIsListening, !(onlyIfChanged && state == lastPushSent) else { return }
+        lastPushSent = state
+        webView.evaluateJavaScript(BusymatePushWire.script(for: state), in: lastFrame, in: .page, completionHandler: nil)
     }
 
     private func apply(_ value: BusymateUnread) {

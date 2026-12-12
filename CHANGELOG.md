@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.2.0
+
+- **Push tells the chat to skip the email (push-state 1.0.0).** While a hand-off waits for a teammate, the chat's "The team will answer shortly" card offers to email the answer. When this app can push it instead, the chat hides the email field. Over the existing `busymate` channel the chat asks `support.chat.v1.push_request`; the SDK answers `support.chat.v1.push {v:1, granted, registered, on}`, booleans only, never a token. `granted` is the OS notification switch (asking never prompts), `registered` is the new `Busymate.shared.pushRegistered` that your app sets `true` once it holds a push token for this visitor. Sent when the chat asks, on return to the foreground if the answer changed, and when `pushRegistered` changes. No timer, no polling, no request, no new permission. New `BusymatePush.swift`; `Busymate.swift`, `BusymateUnread.swift` and `BusymateLaunch.swift` (version constant) change. Identity v1/v2 and microphone bytes unchanged. Version 1.1.1 stays immutable. Contract: busymate-ai-project `.coordination/plans/g5b-web-reply-wait/SDK-PUSH-SIGNAL.md`.
+
 ## 1.1.1
 
 - **Bubbles read on any screen background** (serebano/busymate-ai-src#7676). The follow-up bubble, the opener bubbles and the quick replies wear one elevation: a hairline edge, a tight contact shadow and a soft ambient one (the website widget's values: 1 pt edge, `0 1 2` and `0 6 20` at 13% black). The quick replies had no shadow, and the opener's scroll view cut the bubbles' shadow 4 pt from their edge (iOS 17+: `scrollClipDisabled`). In dark mode the edge turns light and the shadows deepen. `BusymateOpenerUI.swift` and `BusymateUnreadUI.swift` only; no layout change, no asset, no request, no API or wire change.

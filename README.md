@@ -1,4 +1,4 @@
-# Busymate AI SDK for iOS — 1.1.1
+# Busymate AI SDK for iOS — 1.2.0
 
 Official independent iOS source package for Busymate AI hosted chat. Install once in your app; hosted chat receives web updates independently.
 
@@ -8,10 +8,10 @@ In Xcode, File → Add Package Dependencies, use:
 
 `https://github.com/serebano/busymate-ai-sdk-ios.git`
 
-Choose **Exact Version 1.1.1** and add the `BusymateAI` product to your app target. Requires iOS 15+ and Swift tools 5.9+ (Swift 5 language mode). In a package manifest:
+Choose **Exact Version 1.2.0** and add the `BusymateAI` product to your app target. Requires iOS 15+ and Swift tools 5.9+ (Swift 5 language mode). In a package manifest:
 
 ```swift
-.package(url: "https://github.com/serebano/busymate-ai-sdk-ios.git", exact: "1.1.1")
+.package(url: "https://github.com/serebano/busymate-ai-sdk-ios.git", exact: "1.2.0")
 // In your target's dependencies:
 .product(name: "BusymateAI", package: "busymate-ai-sdk-ios")
 ```
@@ -77,14 +77,14 @@ The default guest chat is `https://busymate.ai/chat/w/demos?channel=ios`. Your w
 `BusymateMicrophone.swift` (microphone adapter 1.0.1, wire 1) and `BusymateFiles.swift` (files check 1.0.0; the microphone adapter calls it) ship in this SDK and are attached to every GitHub release, with `SHA256SUMS`:
 
 - Latest release: https://github.com/serebano/busymate-ai-sdk-ios/releases/latest/download/BusymateMicrophone.swift
-- Pinned, SDK 1.1.1: https://github.com/serebano/busymate-ai-sdk-ios/releases/download/1.1.1/BusymateMicrophone.swift and https://github.com/serebano/busymate-ai-sdk-ios/releases/download/1.1.1/BusymateFiles.swift
-- Checksums: https://github.com/serebano/busymate-ai-sdk-ios/releases/download/1.1.1/SHA256SUMS (`shasum -a 256 -c SHA256SUMS --ignore-missing`)
+- Pinned, SDK 1.2.0: https://github.com/serebano/busymate-ai-sdk-ios/releases/download/1.2.0/BusymateMicrophone.swift and https://github.com/serebano/busymate-ai-sdk-ios/releases/download/1.2.0/BusymateFiles.swift
+- Checksums: https://github.com/serebano/busymate-ai-sdk-ios/releases/download/1.2.0/SHA256SUMS (`shasum -a 256 -c SHA256SUMS --ignore-missing`)
 
 This repository and its releases are the only source of the adapter. busymate.ai no longer publishes adapter copies; its legacy `https://busymate.ai/sdk/microphone/1.0.0/` files stay frozen for existing integrations.
 
 ## Versions and ownership
 
-Platform distribution 1.1.1 is distinct from identity wire 2/build 2.0.0, microphone wire 1/adapter 1.0.1, files check 1.0.0, launch 1.0.0 and unread 1.0.0. [Release manifest](release-manifest.json) pins unchanged source hashes. This repository is canonical for iOS SDK releases. Official rendered developer documentation is hosted on [busymate.ai](https://busymate.ai/docs/guides/mobile-in-app-support?utm_source=github&utm_medium=readme&utm_campaign=busymate-ai-sdk-ios). Frozen web/shared contracts remain owned by the hosted product; do not modify old native source bytes.
+Platform distribution 1.2.0 is distinct from identity wire 2/build 2.0.0, microphone wire 1/adapter 1.0.1, files check 1.0.0, launch 1.0.0 and unread 1.0.0. [Release manifest](release-manifest.json) pins unchanged source hashes. This repository is canonical for iOS SDK releases. Official rendered developer documentation is hosted on [busymate.ai](https://busymate.ai/docs/guides/mobile-in-app-support?utm_source=github&utm_medium=readme&utm_campaign=busymate-ai-sdk-ios). Frozen web/shared contracts remain owned by the hosted product; do not modify old native source bytes.
 
 Run `bash scripts/check-ios.sh` on an Xcode-equipped macOS host. This builds the package for iOS Simulator and typechecks the consumer sample. It does not certify physical OS permission dialogs, app-store publication or your backend integration. See [changelog](CHANGELOG.md) and [v2 wire contract](CONTRACT-v2.md).
 

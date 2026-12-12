@@ -36,6 +36,8 @@ public struct BusymateUnread: Equatable, Sendable {
 enum BusymateChatMessage: Equatable {
     case unread(BusymateUnread)
     case identity(token: String)
+    /// The chat asks "is push on?" (`BusymatePush.swift`).
+    case pushRequest
 
     static let unreadType = "support.chat.v1.unread"
     static let identityType = "support.chat.v1.identity"
@@ -73,6 +75,8 @@ enum BusymateChatMessage: Equatable {
                 at = date
             }
             return .unread(BusymateUnread(count: count, preview: preview, at: at))
+        case BusymatePushWire.requestType:
+            return .pushRequest
         case identityType:
             guard let token = object["v"] as? String, isValidToken(token) else { return nil }
             return .identity(token: token)
