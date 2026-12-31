@@ -1,5 +1,13 @@
 # Busymate AI SDK for iOS — 1.2.0
 
+## What it is for
+
+This repository is for developers of **iPhone and iPad apps**. With it, your app shows your Busymate AI assistant's chat inside its own window. People ask in your app; the assistant answers from what you gave it about your business, and your team can take over the conversation. If your users sign in to your app, the chat can know who they are.
+
+You need a Busymate AI workspace. [Try it with your website address](https://busymate.ai/try?utm_source=github&utm_medium=readme&utm_campaign=busymate-ai-sdk-ios), without signing up.
+
+## What is in it
+
 Official independent iOS source package for Busymate AI hosted chat. Install once in your app; hosted chat receives web updates independently.
 
 ## Install with Swift Package Manager
@@ -93,3 +101,18 @@ Run `bash scripts/check-ios.sh` on an Xcode-equipped macOS host. This builds the
 Every release attaches each `adapterAssets` file from [release-manifest.json](release-manifest.json) under its basename (`BusymateMicrophone.swift`) plus `SHA256SUMS` covering every attached asset. `python3 scripts/verify-release.py` checks the manifest version, the pinned source hashes and the adapter asset list.
 
 Openers integration details: [screen targeting, Testing previews, caps, sound and private-answer handling](docs/openers.md). Use `setScreen("Plans")` for Console target `screen:Plans`; clear the screen when leaving it.
+
+## Part of Busymate AI
+
+[Busymate AI](https://busymate.ai?utm_source=github&utm_medium=readme&utm_campaign=busymate-ai-sdk-ios) gives a business its own AI assistant. It answers customers on the website, in messaging apps, by email and inside the business's own apps, and hands over to a person when one is needed. The product itself is closed source; these are its public repositories:
+
+- **Start here:** [busymate-ai](https://github.com/serebano/busymate-ai), with what the product is, issues and discussions
+- **SDKs:** [Web](https://github.com/serebano/busymate-ai-sdk-web) · **iOS** (this one) · [Android](https://github.com/serebano/busymate-ai-sdk-android) · [macOS](https://github.com/serebano/busymate-ai-sdk-macos) · [Windows](https://github.com/serebano/busymate-ai-sdk-windows) · [Linux](https://github.com/serebano/busymate-ai-sdk-linux) · [Electron](https://github.com/serebano/busymate-ai-sdk-electron) · [Tauri](https://github.com/serebano/busymate-ai-sdk-tauri) · [Verify](https://github.com/serebano/busymate-ai-sdk-verify)
+- **Plugins for AI apps:** [Claude](https://github.com/serebano/busymate-ai-plugin-anthropic) · [ChatGPT and Codex](https://github.com/serebano/busymate-ai-plugin-openai)
+- **Integrations and apps:** [Shopify app](https://github.com/serebano/busymate-ai-connector-shopify) · [Desktop app downloads](https://github.com/serebano/busymate-ai-desktop)
+
+[Documentation](https://busymate.ai/docs?utm_source=github&utm_medium=readme&utm_campaign=busymate-ai-sdk-ios) · [SDK overview](https://busymate.ai/docs/guides/sdks?utm_source=github&utm_medium=readme&utm_campaign=busymate-ai-sdk-ios) · [Report a problem](https://github.com/serebano/busymate-ai/issues/new/choose)
+
+## License
+
+[MIT](LICENSE)
